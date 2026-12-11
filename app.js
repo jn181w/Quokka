@@ -25,6 +25,11 @@
     allNotesPinnedOnly: false,
     allNotesSearch: '',
     editingAllNoteId: null,
+    allNoteTargetProjectId: '',
+    allNoteComposerTags: [],
+    allNotePendingFiles: [],
+    allNoteCaptureError: '',
+    allNoteTagsByProject: {},
     projectFilter: 'all', // 'all' | 'owned' | 'shared' | 'archived'
     projectSearch: '',
     libraryActionMode: null, // null | 'archive' | 'delete'
@@ -99,6 +104,191 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function renderLatexExpr(expr, displayMode) {
+    const trimmed = String(expr || '').trim();
+    if (!trimmed) return '';
+    if (window.katex && typeof window.katex.renderToString === 'function') {
+      try {
+        const rendered = window.katex.renderToString(trimmed, {
+          displayMode: Boolean(displayMode),
+          throwOnError: false,
+          strict: false,
+          trust: false,
+        });
+        return displayMode
+          ? `<span class="math-display">${rendered}</span>`
+          : `<span class="math-inline">${rendered}</span>`;
+      } catch {}
+    }
+    return esc(displayMode ? `$$${trimmed}$$` : `$${trimmed}$`);
+  }
+
+  function renderTextWithLatex(str) {
+    const text = String(str ?? '');
+    if (!text) return '';
+    if (!text.includes('$') && !text.includes('\\(') && !text.includes('\\[')) {
+      return esc(text);
+    }
+
+    let out = '';
+    let i = 0;
+    let plainStart = 0;
+    const len = text.length;
+
+    const flushPlain = (end) => {
+      if (end > plainStart) out += esc(text.slice(plainStart, end));
+    };
+
+    while (i < len) {
+      const ch = text[i];
+
+      // Escaped literal dollar: \$ -> $
+      if (ch === '\\' && text[i + 1] === '$') {
+        flushPlain(i);
+        out += '$';
+        i += 2;
+        plainStart = i;
+        continue;
+      }
+
+      // Display math: \[ ... \]
+      if (ch === '\\' && text[i + 1] === '[') {
+        const closeIdx = text.indexOf('\\]', i + 2);
+        if (closeIdx !== -1) {
+          flushPlain(i);
+          out += renderLatexExpr(text.slice(i + 2, closeIdx), true);
+          i = closeIdx + 2;
+          plainStart = i;
+          continue;
+        }
+      }
+
+      // Inline math: \( ... \)
+      if (ch === '\\' && text[i + 1] === '(') {
+        const closeIdx = text.indexOf('\\)', i + 2);
+        if (closeIdx !== -1) {
+          flushPlain(i);
+          out += renderLatexExpr(text.slice(i + 2, closeIdx), false);
+          i = closeIdx + 2;
+          plainStart = i;
+          continue;
+        }
+      }
+
+      // Display math: $$ ... $$
+      if (ch === '$' && text[i + 1] === '$') {
+        let closeIdx = i + 2;
+        let found = -1;
+        while (closeIdx < len - 1) {
+          if (text[closeIdx] === '\\') {
+            closeIdx += 2;
+            continue;
+          }
+          if (text[closeIdx] === '$' && text[closeIdx + 1] === '$') {
+            found = closeIdx;
+            break;
+          }
+          closeIdx++;
+        }
+        if (found > i + 2) {
+          flushPlain(i);
+          out += renderLatexExpr(text.slice(i + 2, found), true);
+          i = found + 2;
+          plainStart = i;
+          continue;
+        }
+      }
+
+      // Inline math: $ ... $ (single-line, non-space edges, avoids $5 and $10 currency)
+      if (ch === '$' && text[i + 1] !== '$' && text[i + 1] && !/[\s\n]/.test(text[i + 1])) {
+        let j = i + 1;
+        let found = -1;
+        while (j < len) {
+          if (text[j] === '\n') break;
+          if (text[j] === '\\') {
+            j += 2;
+            continue;
+          }
+          if (text[j] === '$') {
+            const prevChar = text[j - 1];
+            const nextChar = text[j + 1] || '';
+            if (prevChar && !/[\s]/.test(prevChar) && !/[0-9]/.test(nextChar)) {
+              found = j;
+            }
+            break;
+          }
+          j++;
+        }
+        if (found > i + 1) {
+          flushPlain(i);
+          out += renderLatexExpr(text.slice(i + 1, found), false);
+          i = found + 1;
+          plainStart = i;
+          continue;
+        }
+      }
+
+      i++;
+    }
+
+    flushPlain(len);
+    return out;
+  }
+
+  const SHARED_NOTE_PREFIX = '__QUOKKA_SHARED_NOTE__:';
+
+  function encodeSharedNoteMessage(title, content) {
+    const cleanContent = String(content || '')
+      .replace(/\[\[chat:[^|\]]+\|([^\]]*)\]\]/g, '$1')
+      .replace(/\[\[chat:[^\]]+\]\]/g, '[Saved conversation]')
+      .trim();
+    return `${SHARED_NOTE_PREFIX}${JSON.stringify({
+      title: String(title || '').trim(),
+      content: cleanContent,
+    })}`;
+  }
+
+  function parseSharedNoteMessage(raw) {
+    const str = String(raw ?? '');
+    if (!str.startsWith(SHARED_NOTE_PREFIX)) return null;
+    try {
+      const data = JSON.parse(str.slice(SHARED_NOTE_PREFIX.length));
+      if (data && typeof data === 'object') {
+        return {
+          title: typeof data.title === 'string' ? data.title : '',
+          content: typeof data.content === 'string' ? data.content : '',
+        };
+      }
+    } catch {}
+    return null;
+  }
+
+  function getMessagePlainText(raw) {
+    const shared = parseSharedNoteMessage(raw);
+    if (shared) {
+      return [shared.title, shared.content].filter(Boolean).join(' — ');
+    }
+    return String(raw ?? '');
+  }
+
+  function renderMessageBodyHtml(raw, editedAt, { compact = false } = {}) {
+    if (!raw) return '';
+    const shared = parseSharedNoteMessage(raw);
+    if (shared) {
+      return `
+        <div class="shared-note-card">
+          ${shared.title ? `<div class="shared-note-title">${renderTextWithLatex(shared.title)}</div>` : ''}
+          ${shared.content ? `<div class="shared-note-body">${renderTextWithLatex(shared.content)}</div>` : ''}
+          <div class="shared-note-footer">
+            <span>${editedAt ? renderEditedTagHtml(editedAt) : ''}</span>
+            <span class="shared-note-badge">notes</span>
+          </div>
+        </div>
+      `;
+    }
+    return `<div class="message-text"${compact ? ' style="font-size:13.5px;"' : ''}>${renderTextWithLatex(raw)}${renderEditedTagHtml(editedAt)}</div>`;
   }
 
   function initials(name) {
@@ -589,7 +779,7 @@
   async function loadAllNotes() {
     state.allNotesLoading = true;
     try {
-      const [notesRes, attsRes] = await Promise.all([
+      const [notesRes, attsRes, settingsRes] = await Promise.all([
         sb
           .from('private_notes')
           .select('*')
@@ -601,8 +791,22 @@
           .select('*')
           .eq('uploader_id', state.user.id)
           .order('created_at', { ascending: true }),
+        sb
+          .from('private_note_settings')
+          .select('project_id, custom_tags')
+          .eq('user_id', state.user.id),
       ]);
       if (notesRes.error) throw notesRes.error;
+
+      const tagsByProj = {};
+      if (!settingsRes.error && Array.isArray(settingsRes.data)) {
+        for (const row of settingsRes.data) {
+          if (row.project_id && Array.isArray(row.custom_tags)) {
+            tagsByProj[row.project_id] = row.custom_tags;
+          }
+        }
+      }
+      state.allNoteTagsByProject = tagsByProj;
 
       const rawNoteAtts = (!attsRes.error ? attsRes.data || [] : []).filter((a) => Boolean(a.note_id));
       const hydrated = rawNoteAtts.length ? await hydrateAttachments(rawNoteAtts) : [];
@@ -616,6 +820,11 @@
       }
 
       const activeById = new Map(state.projects.map((p) => [p.id, p]));
+      if (!state.allNoteTargetProjectId || !activeById.has(state.allNoteTargetProjectId)) {
+        const firstActive = state.projects.find((p) => !p.archived) || state.projects[0];
+        state.allNoteTargetProjectId = firstActive ? firstActive.id : '';
+      }
+
       state.allNotes = (notesRes.data || []).map((n) => {
         const activeProj = n.project_id ? activeById.get(n.project_id) : null;
         const projectStatus = activeProj ? 'active' : n.project_id ? 'left' : 'deleted';
@@ -1279,7 +1488,7 @@
     }
     const first = list[0];
     const firstAuthor = (first.author?.name || 'Member').replace(/[\[\]|]/g, '').trim();
-    const rawSnippet = (first.content || '').replace(/\s+/g, ' ').replace(/[\[\]|]/g, '').trim();
+    const rawSnippet = getMessagePlainText(first.content).replace(/\s+/g, ' ').replace(/[\[\]|]/g, '').trim();
     const snippet = rawSnippet
       ? rawSnippet.length > 26
         ? `${rawSnippet.slice(0, 26)}…`
@@ -1336,7 +1545,7 @@
       let match;
       while ((match = tokenRe.exec(text)) !== null) {
         if (match.index > lastIdx) {
-          contentHtml += esc(text.slice(lastIdx, match.index));
+          contentHtml += renderTextWithLatex(text.slice(lastIdx, match.index));
         }
         const convId = match[1].trim();
         const customLabel = (match[2] || '').trim();
@@ -1345,12 +1554,12 @@
           linkedIds.add(conv.id);
           contentHtml += makeLinkHtml(conv, customLabel);
         } else {
-          contentHtml += esc(customLabel || match[0]);
+          contentHtml += renderTextWithLatex(customLabel || match[0]);
         }
         lastIdx = tokenRe.lastIndex;
       }
       if (lastIdx < text.length) {
-        contentHtml += esc(text.slice(lastIdx));
+        contentHtml += renderTextWithLatex(text.slice(lastIdx));
       }
     }
 
@@ -1424,7 +1633,7 @@
                   ${m.author?.userCode ? `<span class="message-author-id">${esc(m.author.userCode)}</span>` : ''}
                   <span class="message-time" title="${esc(formatFullDate(m.createdAt))}">${esc(formatFullDate(m.createdAt) || timeAgo(m.createdAt))}</span>
                 </div>
-                ${m.content ? `<div class="message-text" style="font-size:13.5px;">${esc(m.content)}${renderEditedTagHtml(m.editedAt)}</div>` : ''}
+                ${m.content ? renderMessageBodyHtml(m.content, m.editedAt, { compact: true }) : ''}
                 ${renderBundleAtts(m.attachments)}
               </div>
             </div>
@@ -1617,7 +1826,7 @@
       nextB.setSelectionRange(inserted.caret, inserted.caret);
     }
     toast(
-      `Inserted conversation link (${snapshots.length} ${snapshots.length === 1 ? 'msg' : 'msgs'}) — add more or click Capture Note`
+      `Inserted conversation link (${snapshots.length} ${snapshots.length === 1 ? 'msg' : 'msgs'}) — add more or click Add New Note`
     );
   }
 
@@ -1672,13 +1881,108 @@
           </div>
         `
             : `
-          ${n.title ? `<h3 class="note-title">${esc(n.title)}</h3>` : ''}
+          ${n.title ? `<h3 class="note-title">${renderTextWithLatex(n.title)}</h3>` : ''}
           ${renderNoteContentWithLinks(n.content, n.messageBundles, n.id, 'all-notes')}
           ${renderAttachmentsHtml(n.attachments)}
           ${n.tags && n.tags.length ? `<div class="note-card-tags">${n.tags.map((t) => `<button type="button" class="note-tag note-tag-clickable" data-all-note-tag="${esc(t)}" title="Filter by #${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
         `
         }
       </article>
+    `;
+  }
+
+  function renderAllNotesComposerHtml() {
+    const activeProjects = (state.projects || []).filter((p) => !p.archived);
+    const archivedProjects = (state.projects || []).filter((p) => p.archived);
+    const allMemberProjects = [...activeProjects, ...archivedProjects];
+
+    if (allMemberProjects.length === 0) {
+      return `
+        <section class="all-notes-composer" aria-label="Create a private note">
+          <div class="all-notes-composer-empty">
+            <span>Create a project first so your private notes can be organized by project.</span>
+            <button type="button" id="btn-all-notes-new-project" class="btn btn-primary btn-sm">
+              ${icons.plus} <span>Start a New Project</span>
+            </button>
+          </div>
+        </section>
+      `;
+    }
+
+    const selectedProjId = allMemberProjects.some((p) => p.id === state.allNoteTargetProjectId)
+      ? state.allNoteTargetProjectId
+      : allMemberProjects[0].id;
+    const projectTags = state.allNoteTagsByProject[selectedProjId] || QUICK_TAGS;
+    const composerPalette = getUniqueTags([...projectTags, ...state.allNoteComposerTags]);
+
+    return `
+      <section id="all-notes-composer-box" class="all-notes-composer" data-drop-hint="Drop image or PDF to attach to this Private Note" aria-label="Create a private note">
+        <div class="all-notes-composer-top">
+          <div class="all-notes-composer-label">
+            <span>New Private Note</span>
+            <span class="privacy-pill">${icons.lock} Only visible to you</span>
+          </div>
+          <label class="all-notes-composer-project-pick" for="all-note-target-project">
+            <span>Project</span>
+            <select id="all-note-target-project" class="select" aria-label="Select project for this note">
+              ${activeProjects
+                .map(
+                  (p) =>
+                    `<option value="${esc(p.id)}" ${p.id === selectedProjId ? 'selected' : ''}>${esc(p.title)}</option>`
+                )
+                .join('')}
+              ${
+                archivedProjects.length
+                  ? `<optgroup label="Archived Projects">
+                      ${archivedProjects
+                        .map(
+                          (p) =>
+                            `<option value="${esc(p.id)}" ${p.id === selectedProjId ? 'selected' : ''}>${esc(p.title)} (Archived)</option>`
+                        )
+                        .join('')}
+                    </optgroup>`
+                  : ''
+              }
+            </select>
+          </label>
+        </div>
+
+        <div class="all-notes-composer-body">
+          <input id="all-note-title-input" class="quick-note-title-input" placeholder="Note title (optional)…" />
+          <textarea id="all-note-body-input" placeholder="Write a private note ($LaTeX$ supported), paste a screenshot, or drag &amp; drop images/PDFs… (⌘/Ctrl + Enter)"></textarea>
+          ${
+            state.allNoteCaptureError
+              ? `<div class="quick-capture-error">
+                  <span>${esc(state.allNoteCaptureError)}</span>
+                  <button type="button" id="btn-dismiss-all-note-err" class="btn btn-icon" style="width:20px;height:20px;color:var(--accent-danger);">${icons.close}</button>
+                </div>`
+              : ''
+          }
+          ${state.allNotePendingFiles.length ? `<div class="quick-capture-pending">${renderPendingFilesHtml(state.allNotePendingFiles, 'all-note')}</div>` : ''}
+          <div class="quick-capture-footer">
+            <div class="tag-selector">
+              ${composerPalette
+                .map(
+                  (t) =>
+                    `<button type="button" class="tag-toggle ${state.allNoteComposerTags.includes(t) ? 'active' : ''}" data-all-composer-tag="${esc(t)}">#${esc(t)}</button>`
+                )
+                .join('')}
+              <span class="custom-tag-inline" title="Add a custom #tag to the selected project">
+                <span class="custom-tag-hash">#</span>
+                <input id="all-note-custom-tag-input" class="custom-tag-input" placeholder="add tag" maxlength="28" />
+                <button type="button" id="btn-add-all-note-custom-tag" class="custom-tag-add-btn" title="Add #tag">+</button>
+              </span>
+            </div>
+            <div class="quick-capture-actions">
+              <input id="all-note-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" multiple hidden />
+              <button type="button" id="btn-attach-all-note" class="btn btn-icon" title="Attach image or PDF (private, up to 10 MB)">${icons.paperclip}</button>
+              <button type="button" id="btn-create-all-note" class="btn btn-primary btn-sm" ${state.uploadingNote ? 'disabled' : ''}>
+                ${icons.plus} ${state.uploadingNote ? 'Saving…' : 'Add New Note'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
     `;
   }
 
@@ -1713,7 +2017,7 @@
           <div>
             <h1>All Private Notes <span style="font-weight:400;color:var(--ink-muted);">· 随手记</span></h1>
             <p class="library-subtitle">
-              All of your private notes labelled by project — including notes retained from projects you left or that were deleted.
+              All of your private notes labelled by project — jot new notes directly into any project, or browse notes retained from projects you left or deleted.
             </p>
           </div>
           <div class="library-actions">
@@ -1722,6 +2026,8 @@
             </button>
           </div>
         </div>
+
+        ${renderAllNotesComposerHtml()}
 
         <div class="all-notes-controls">
           <div class="all-notes-filters-left">
@@ -1770,7 +2076,7 @@
               <p style="margin:0 0 18px;">
                 ${
                   state.allNotes.length === 0
-                    ? 'Open any research project and jot down Private Quick Notes — they will all be organized here by project.'
+                    ? 'Use the composer above to add your first Private Note into any project, or open a project workspace.'
                     : 'Try clearing your search, tag, or project filter.'
                 }
               </p>
@@ -1801,12 +2107,175 @@
   function bindAllNotesEvents() {
     bindLandingTopbarEvents();
 
+    const preserveAllNoteComposerRender = () => {
+      const prevTitle = document.getElementById('all-note-title-input')?.value || '';
+      const prevBody = document.getElementById('all-note-body-input')?.value || '';
+      render();
+      const nextTitle = document.getElementById('all-note-title-input');
+      const nextBody = document.getElementById('all-note-body-input');
+      if (nextTitle) nextTitle.value = prevTitle;
+      if (nextBody) nextBody.value = prevBody;
+    };
+
     const goProjects = () => {
       state.landingView = 'projects';
       render();
     };
     document.getElementById('btn-back-to-projects-list')?.addEventListener('click', goProjects);
     document.getElementById('btn-empty-go-projects')?.addEventListener('click', goProjects);
+    document.getElementById('btn-all-notes-new-project')?.addEventListener('click', openNewProjectModal);
+
+    // ---- All Notes Quick Composer ----
+    const composerBox = document.getElementById('all-notes-composer-box');
+    if (composerBox) bindFileDropZone(composerBox, 'all-note');
+
+    const targetProjSelect = document.getElementById('all-note-target-project');
+    targetProjSelect?.addEventListener('change', (e) => {
+      state.allNoteTargetProjectId = e.target.value;
+      state.allNoteComposerTags = [];
+      preserveAllNoteComposerRender();
+    });
+
+    const allTitleInput = document.getElementById('all-note-title-input');
+    const allBodyInput = document.getElementById('all-note-body-input');
+    const onAllNotePaste = (e) => {
+      const files = Array.from(e.clipboardData?.files || []);
+      if (files.length) {
+        e.preventDefault();
+        queueFiles(files, 'all-note');
+      }
+    };
+    allTitleInput?.addEventListener('paste', onAllNotePaste);
+    allBodyInput?.addEventListener('paste', onAllNotePaste);
+
+    const allNoteFileInput = document.getElementById('all-note-file-input');
+    document.getElementById('btn-attach-all-note')?.addEventListener('click', () => allNoteFileInput?.click());
+    allNoteFileInput?.addEventListener('change', (e) => queueFiles(e.target.files, 'all-note'));
+
+    document.querySelectorAll('[data-remove-pending][data-pending-scope="all-note"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-remove-pending');
+        state.allNotePendingFiles = state.allNotePendingFiles.filter((a) => a.tempId !== id);
+        preserveAllNoteComposerRender();
+      });
+    });
+
+    document.getElementById('btn-dismiss-all-note-err')?.addEventListener('click', () => {
+      state.allNoteCaptureError = '';
+      preserveAllNoteComposerRender();
+    });
+
+    document.querySelectorAll('[data-all-composer-tag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tag = btn.getAttribute('data-all-composer-tag');
+        state.allNoteComposerTags = state.allNoteComposerTags.includes(tag)
+          ? state.allNoteComposerTags.filter((t) => t !== tag)
+          : [...state.allNoteComposerTags, tag];
+        preserveAllNoteComposerRender();
+      });
+    });
+
+    const addCustomAllNoteTag = async () => {
+      const input = document.getElementById('all-note-custom-tag-input');
+      const cleaned = normalizeNoteTag(input?.value || '');
+      const projectId = document.getElementById('all-note-target-project')?.value || state.allNoteTargetProjectId;
+      if (!cleaned || !projectId) return;
+      const projTags = state.allNoteTagsByProject[projectId] || [...QUICK_TAGS];
+      const existing = projTags.find((t) => t.toLowerCase() === cleaned.toLowerCase());
+      const finalTag = existing || cleaned;
+      if (!existing) {
+        const nextTags = [...projTags, finalTag];
+        await saveProjectNoteTags(projectId, nextTags);
+        state.allNoteTagsByProject = { ...state.allNoteTagsByProject, [projectId]: nextTags };
+      }
+      if (!state.allNoteComposerTags.some((t) => t.toLowerCase() === finalTag.toLowerCase())) {
+        state.allNoteComposerTags = [...state.allNoteComposerTags, finalTag];
+      }
+      preserveAllNoteComposerRender();
+      toast(existing ? `Selected #${finalTag}` : `Added #${finalTag} to project`);
+    };
+
+    document.getElementById('btn-add-all-note-custom-tag')?.addEventListener('click', addCustomAllNoteTag);
+    document.getElementById('all-note-custom-tag-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addCustomAllNoteTag();
+      }
+    });
+
+    const createAllNote = async () => {
+      if (state.uploadingNote) return;
+      const projectId = document.getElementById('all-note-target-project')?.value || state.allNoteTargetProjectId;
+      if (!projectId) {
+        toast('Please select a project first.');
+        return;
+      }
+      const curTitleEl = document.getElementById('all-note-title-input');
+      const curBodyEl = document.getElementById('all-note-body-input');
+      const btn = document.getElementById('btn-create-all-note');
+      const title = curTitleEl?.value.trim() || '';
+      const content = curBodyEl?.value.trim() || '';
+      const queued = [...state.allNotePendingFiles];
+      const tagsToSave = [...state.allNoteComposerTags];
+
+      if (!title && !content && !queued.length) {
+        toast('Write a note or attach an image/PDF first.');
+        curBodyEl?.focus();
+        return;
+      }
+
+      state.allNoteTargetProjectId = projectId;
+      state.uploadingNote = true;
+      state.allNoteCaptureError = '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `${icons.plus} Saving…`;
+      }
+
+      try {
+        const { data: inserted, error } = await sb
+          .from('private_notes')
+          .insert({
+            project_id: projectId,
+            user_id: state.user.id,
+            title,
+            content,
+            tags: tagsToSave,
+            pinned: false,
+          })
+          .select('id')
+          .single();
+        if (error) throw error;
+
+        if (queued.length) {
+          await uploadQueuedAttachments(queued, { noteId: inserted.id, projectId });
+        }
+
+        state.allNotePendingFiles = [];
+        state.allNoteComposerTags = [];
+        state.allNoteCaptureError = '';
+        await Promise.all([loadProjects(), loadAllNotes()]);
+        state.uploadingNote = false;
+        render();
+        document.getElementById('all-note-title-input')?.focus();
+        const proj = state.projects.find((p) => p.id === projectId);
+        toast(proj ? `Private note added to "${proj.title}"` : 'Private note saved');
+      } catch (err) {
+        state.uploadingNote = false;
+        state.allNoteCaptureError = err?.message || 'Could not save private note.';
+        toast(state.allNoteCaptureError);
+        preserveAllNoteComposerRender();
+      }
+    };
+
+    document.getElementById('btn-create-all-note')?.addEventListener('click', createAllNote);
+    allTitleInput?.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); createAllNote(); }
+      else if (e.key === 'Enter') { e.preventDefault(); allBodyInput?.focus(); }
+    });
+    allBodyInput?.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); createAllNote(); }
+    });
 
     document.getElementById('btn-clear-all-notes-filters')?.addEventListener('click', () => {
       state.allNotesProjectFilter = 'all';
@@ -1818,18 +2287,27 @@
 
     document.getElementById('all-notes-project-select')?.addEventListener('change', (e) => {
       state.allNotesProjectFilter = e.target.value;
-      render();
+      if (e.target.value.startsWith('proj:')) {
+        const filteredProjId = e.target.value.slice(5);
+        const hasDraft =
+          (document.getElementById('all-note-title-input')?.value || '').trim() ||
+          (document.getElementById('all-note-body-input')?.value || '').trim();
+        if (!hasDraft && state.projects.some((p) => p.id === filteredProjId)) {
+          state.allNoteTargetProjectId = filteredProjId;
+        }
+      }
+      preserveAllNoteComposerRender();
     });
 
     document.getElementById('btn-all-notes-pinned')?.addEventListener('click', () => {
       state.allNotesPinnedOnly = !state.allNotesPinnedOnly;
-      render();
+      preserveAllNoteComposerRender();
     });
 
     document.querySelectorAll('[data-all-note-tag]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.allNotesTagFilter = btn.getAttribute('data-all-note-tag');
-        render();
+        preserveAllNoteComposerRender();
       });
     });
 
@@ -2074,9 +2552,9 @@
       <div class="workspace-shell">
         <header id="workspace-header" class="topbar">${renderWorkspaceHeaderInner()}</header>
         <div id="workspace-panes" class="workspace-panes">
-          ${showNotes ? `<section id="pane-private" class="pane pane-private" style="width:${notesWidth};">${renderPrivatePaneInner()}</section>` : ''}
+          ${showNotes ? `<section id="pane-private" class="pane pane-private" data-drop-hint="Drop image or PDF to attach to Private Note" style="width:${notesWidth};">${renderPrivatePaneInner()}</section>` : ''}
           ${state.layoutMode === 'split' ? `<div id="pane-splitter" class="splitter" title="Drag to resize panes"></div>` : ''}
-          ${showDiscussion ? `<section id="pane-discussion" class="pane pane-discussion" style="width:${discWidth};">${renderDiscussionPaneInner()}</section>` : ''}
+          ${showDiscussion ? `<section id="pane-discussion" class="pane pane-discussion" data-drop-hint="Drop image or PDF to upload to Discussion" style="width:${discWidth};">${renderDiscussionPaneInner()}</section>` : ''}
         </div>
       </div>
     `;
@@ -2206,7 +2684,7 @@
       <div class="quick-capture">
         <div id="quick-capture-box" class="quick-capture-box">
           <input id="quick-note-title-input" class="quick-note-title-input" placeholder="Note title (optional)…" />
-          <textarea id="quick-note-input" placeholder="Write a note, paste a screenshot, or drag/link chat messages here… (⌘/Ctrl + Enter)"></textarea>
+          <textarea id="quick-note-input" placeholder="Write a note ($LaTeX$ supported), drag &amp; drop images/PDFs, or link chat messages… (⌘/Ctrl + Enter)"></textarea>
           ${
             state.noteCaptureError
               ? `<div class="quick-capture-error">
@@ -2230,7 +2708,7 @@
               <input id="note-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" multiple hidden />
               <button type="button" id="btn-attach-note" class="btn btn-icon" title="Attach image or PDF (private, up to 10 MB)">${icons.paperclip}</button>
               <button type="button" id="btn-capture-note" class="btn btn-primary btn-sm" ${state.uploadingNote ? 'disabled' : ''}>
-                ${icons.plus} ${state.uploadingNote ? 'Saving…' : 'Capture Note'}
+                ${icons.plus} ${state.uploadingNote ? 'Saving…' : 'Add New Note'}
               </button>
             </div>
           </div>
@@ -2265,7 +2743,7 @@
       ? (n.attachments || []).filter((a) => !state.removedEditNoteAttIds.includes(a.id))
       : [];
     return `
-      <article class="note-card ${n.pinned ? 'pinned' : ''}" data-note-id="${esc(n.id)}">
+      <article class="note-card ${n.pinned ? 'pinned' : ''} ${isEditing ? 'editing-note' : ''}" data-note-id="${esc(n.id)}" ${isEditing ? 'data-file-drop-inner="1" data-drop-hint="Drop image or PDF to attach to this note"' : ''}>
         <div class="note-card-header">
           <span class="note-timestamp">
             ${n.pinned ? `<span class="pin-badge">Pinned</span> · ` : ''}${esc(timeAgo(n.updatedAt))}
@@ -2327,7 +2805,7 @@
           </div>
         `
             : `
-          ${n.title ? `<h3 class="note-title">${esc(n.title)}</h3>` : ''}
+          ${n.title ? `<h3 class="note-title">${renderTextWithLatex(n.title)}</h3>` : ''}
           ${renderNoteContentWithLinks(n.content, n.messageBundles, n.id, 'workspace')}
           ${renderAttachmentsHtml(n.attachments)}
           ${n.tags && n.tags.length ? `<div class="note-card-tags">${n.tags.map((t) => `<button type="button" class="note-tag note-tag-clickable" data-note-filter="${esc(t)}" title="Filter by #${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
@@ -2428,7 +2906,7 @@
   function renderPinnedSummaryBar(pinnedMessages) {
     if (!pinnedMessages.length) return '';
     const latest = pinnedMessages[pinnedMessages.length - 1];
-    const snippet = (latest.content || '').replace(/\s+/g, ' ').trim() || (latest.attachments[0] ? `[Attachment: ${latest.attachments[0].filename}]` : '(pinned message)');
+    const snippet = getMessagePlainText(latest.content).replace(/\s+/g, ' ').trim() || (latest.attachments[0] ? `[Attachment: ${latest.attachments[0].filename}]` : '(pinned message)');
     return `
       <button type="button" id="btn-pinned-summary-bar" class="pinned-summary-bar" title="Open all pinned messages">
         <span class="pinned-summary-left">
@@ -2485,7 +2963,7 @@
         <div class="composer-box">
           <input id="chat-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" multiple hidden />
           <button type="button" id="btn-attach-chat" class="btn btn-icon" title="Attach image or PDF (up to 10 MB)">${icons.paperclip}</button>
-          <textarea id="chat-message-input" rows="1" placeholder="Post to project discussion or paste an image… (Enter to send)"></textarea>
+          <textarea id="chat-message-input" rows="1" placeholder="Post to discussion ($LaTeX$ supported), paste or drag &amp; drop images/PDFs… (Enter to send)"></textarea>
           <button type="button" id="btn-send-message" class="btn btn-primary btn-sm" ${state.uploading ? 'disabled' : ''}>
             ${icons.send} ${state.uploading ? 'Sending…' : 'Send'}
           </button>
@@ -2501,6 +2979,7 @@
   function renderMessageRow(m) {
     const isOwn = m.author.id === state.user.id;
     const isEditing = state.editingMessageId === m.id;
+    const sharedNote = parseSharedNoteMessage(m.content);
     const selectMode = state.selectedMessageIds.length > 0;
     const isSelected = state.selectedMessageIds.includes(m.id);
     const rowClasses = [
@@ -2531,7 +3010,12 @@
             isEditing
               ? `
             <div class="msg-inline-edit">
-              <textarea id="edit-msg-input-${esc(m.id)}" data-edit-msg-textarea="${esc(m.id)}">${esc(m.content)}</textarea>
+              ${
+                sharedNote
+                  ? `<input id="edit-msg-note-title-${esc(m.id)}" class="input" placeholder="Note title (optional)…" value="${esc(sharedNote.title)}" style="font-weight:600;margin-bottom:6px;" />`
+                  : ''
+              }
+              <textarea id="edit-msg-input-${esc(m.id)}" data-edit-msg-textarea="${esc(m.id)}">${esc(sharedNote ? sharedNote.content : m.content)}</textarea>
               <div class="msg-inline-edit-footer">
                 <span class="msg-inline-edit-hint">Esc to cancel · Enter to save · Shift+Enter for new line</span>
                 <div class="msg-inline-edit-actions">
@@ -2542,7 +3026,7 @@
             </div>
           `
               : m.content
-                ? `<div class="message-text">${esc(m.content)}${renderEditedTagHtml(m.editedAt)}</div>`
+                ? renderMessageBodyHtml(m.content, m.editedAt)
                 : ''
           }
           ${renderAttachmentsHtml(m.attachments)}
@@ -2616,9 +3100,9 @@
   }
 
   function renderThreadDrawer(parent) {
-    const title = parent.thread ? parent.thread.title : parent.content.slice(0, 56) || 'Attachment thread';
+    const title = parent.thread ? parent.thread.title : getMessagePlainText(parent.content).slice(0, 56) || 'Attachment thread';
     return `
-      <aside class="thread-drawer" aria-label="Discussion thread">
+      <aside id="active-thread-drawer" class="thread-drawer" data-file-drop-inner="1" data-drop-hint="Drop image or PDF to upload to Thread" aria-label="Discussion thread">
         <div class="thread-drawer-header">
           <div class="thread-drawer-title-wrap">
             <button type="button" id="btn-close-thread" class="btn btn-icon">${icons.back}</button>
@@ -2643,7 +3127,7 @@
                 ${parent.pinned ? `<span class="msg-pinned-pill">${icons.pin} Pinned</span>` : ''}
                 ${!parent.content && parent.editedAt ? renderEditedTagHtml(parent.editedAt) : ''}
               </div>
-              ${parent.content ? `<div class="message-text" style="font-size:13.5px;">${esc(parent.content)}${renderEditedTagHtml(parent.editedAt)}</div>` : ''}
+              ${parent.content ? renderMessageBodyHtml(parent.content, parent.editedAt, { compact: true }) : ''}
               ${renderAttachmentsHtml(parent.attachments)}
             </div>
           </div>
@@ -2682,7 +3166,7 @@
                       </div>
                     `
                         : r.content
-                          ? `<div class="message-text">${esc(r.content)}${renderEditedTagHtml(r.editedAt)}</div>`
+                          ? `<div class="message-text">${renderTextWithLatex(r.content)}${renderEditedTagHtml(r.editedAt)}</div>`
                           : ''
                     }
                     ${renderAttachmentsHtml(r.attachments)}
@@ -2717,7 +3201,7 @@
           <div class="composer-box">
             <input id="thread-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" multiple hidden />
             <button type="button" id="btn-attach-thread" class="btn btn-icon" title="Attach image or PDF (up to 10 MB)">${icons.paperclip}</button>
-            <textarea id="thread-reply-input" rows="1" placeholder="Reply in thread or paste an image… (Enter to send)"></textarea>
+            <textarea id="thread-reply-input" rows="1" placeholder="Reply in thread ($LaTeX$ supported), paste or drag &amp; drop images/PDFs…"></textarea>
             <button type="button" id="btn-send-thread-reply" class="btn btn-primary btn-sm" ${state.uploading ? 'disabled' : ''}>
               ${icons.send} ${state.uploading ? 'Sending…' : 'Reply'}
             </button>
@@ -2748,7 +3232,7 @@
                 <button type="button" class="thread-index-item" data-open-thread="${esc(m.id)}">
                   <div style="font-weight:600;color:var(--accent-thread);margin-bottom:4px;">${esc(m.thread.title)}</div>
                   <div style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                    ${esc(m.author.name)}: ${esc(m.content || '(attachment)')}
+                    ${esc(m.author.name)}: ${esc(getMessagePlainText(m.content) || '(attachment)')}
                   </div>
                   <div class="thread-card-meta">
                     <strong>${m.thread.replyCount} ${m.thread.replyCount === 1 ? 'reply' : 'replies'}</strong>
@@ -2800,7 +3284,7 @@
                       <button type="button" class="btn btn-ghost btn-sm" data-pin-msg="${esc(m.id)}" title="Unpin message">Unpin</button>
                     </div>
                   </div>
-                  ${m.content ? `<div class="message-text" style="font-size:13.5px;">${esc(m.content)}${renderEditedTagHtml(m.editedAt)}</div>` : ''}
+                  ${m.content ? renderMessageBodyHtml(m.content, m.editedAt, { compact: true }) : ''}
                   ${renderAttachmentsHtml(m.attachments)}
                   ${
                     m.thread
@@ -3064,6 +3548,10 @@
       });
     }
 
+    bindFileDropZone(pane, 'note');
+    const editingCard = pane.querySelector('.note-card.editing-note');
+    if (editingCard) bindFileDropZone(editingCard, 'note-edit', { isInner: true });
+
     document.getElementById('btn-dismiss-capture-err')?.addEventListener('click', () => {
       state.noteCaptureError = '';
       preserveComposerRender();
@@ -3156,7 +3644,7 @@
         state.uploadingNote = false;
         const msg = err?.message || 'Could not save private note.';
         state.noteCaptureError = msg.includes('message_bundle')
-          ? 'Please run the 2-line message_bundle SQL migration in Supabase SQL Editor, then click Capture Note again.'
+          ? 'Please run the 2-line message_bundle SQL migration in Supabase SQL Editor, then click Add New Note again.'
           : msg;
         toast(state.noteCaptureError);
         preserveComposerRender();
@@ -3405,7 +3893,7 @@
       btn.addEventListener('click', async () => {
         const note = state.notes.find((n) => n.id === btn.getAttribute('data-promote-note'));
         if (!note) return;
-        const text = note.title ? (note.content ? `${note.title}\n${note.content}` : note.title) : note.content;
+        const text = encodeSharedNoteMessage(note.title, note.content);
         const { data: msg, error } = await sb
           .from('messages')
           .insert({
@@ -3446,7 +3934,82 @@
     });
   }
 
-  // ---- File Queue & Supabase Storage Upload ----
+  // ---- File Drag-and-Drop, Queue & Supabase Storage Upload ----
+  function isFileDrag(e) {
+    const types = Array.from(e.dataTransfer?.types || []);
+    return types.includes('Files') && !types.includes('application/x-quokka-messages');
+  }
+
+  function inferMimeType(file) {
+    if (file?.type && ALLOWED_MIMES.has(file.type)) return file.type;
+    const ext = String(file?.name || '').toLowerCase().split('.').pop();
+    const map = {
+      png: 'image/png',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      gif: 'image/gif',
+      webp: 'image/webp',
+      pdf: 'application/pdf',
+    };
+    return map[ext] || file?.type || '';
+  }
+
+  function bindFileDropZone(el, scope, { isInner = false } = {}) {
+    if (!el || el.dataset.fileDropBound) return;
+    el.dataset.fileDropBound = '1';
+    let depth = 0;
+
+    const clearAllOverlays = () => {
+      document.querySelectorAll('.file-drop-active').forEach((n) => n.classList.remove('file-drop-active'));
+    };
+
+    el.addEventListener('dragenter', (e) => {
+      if (!isFileDrag(e)) return;
+      if (!isInner && e.target?.closest?.('[data-file-drop-inner]')) {
+        el.classList.remove('file-drop-active');
+        return;
+      }
+      e.preventDefault();
+      if (isInner) e.stopPropagation();
+      depth += 1;
+      el.classList.add('file-drop-active');
+    });
+
+    el.addEventListener('dragover', (e) => {
+      if (!isFileDrag(e)) return;
+      if (!isInner && e.target?.closest?.('[data-file-drop-inner]')) {
+        el.classList.remove('file-drop-active');
+        return;
+      }
+      e.preventDefault();
+      if (isInner) e.stopPropagation();
+      e.dataTransfer.dropEffect = 'copy';
+      el.classList.add('file-drop-active');
+    });
+
+    el.addEventListener('dragleave', (e) => {
+      if (!isFileDrag(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0 || (e.relatedTarget && !el.contains(e.relatedTarget))) {
+        depth = 0;
+        el.classList.remove('file-drop-active');
+      }
+    });
+
+    el.addEventListener('drop', (e) => {
+      depth = 0;
+      clearAllOverlays();
+      if (!isFileDrag(e)) return;
+      if (!isInner && e.target?.closest?.('[data-file-drop-inner]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const files = e.dataTransfer?.files;
+      if (files && files.length) {
+        queueFiles(files, scope);
+      }
+    });
+  }
+
   function queueFiles(fileList, scope) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
@@ -3457,10 +4020,13 @@
           ? state.pendingNoteFiles
           : scope === 'note-edit'
             ? state.pendingEditNoteFiles
-            : state.pendingChatFiles;
+            : scope === 'all-note'
+              ? state.allNotePendingFiles
+              : state.pendingChatFiles;
     for (const file of files) {
       if (target.length >= 6) { toast('Up to 6 attachments per item.'); break; }
-      if (!ALLOWED_MIMES.has(file.type)) {
+      const mime = inferMimeType(file);
+      if (!ALLOWED_MIMES.has(mime)) {
         toast(`Unsupported file "${file.name}". Only PNG, JPEG, GIF, WebP, and PDF are allowed.`);
         continue;
       }
@@ -3471,8 +4037,20 @@
       target.push({
         tempId: `tmp_${Math.random().toString(36).slice(2, 9)}`,
         file,
-        previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : '',
+        mimeType: mime,
+        previewUrl: mime.startsWith('image/') ? URL.createObjectURL(file) : '',
       });
+    }
+
+    if (scope === 'all-note') {
+      const prevTitle = document.getElementById('all-note-title-input')?.value || '';
+      const prevText = document.getElementById('all-note-body-input')?.value || '';
+      render();
+      const tEl = document.getElementById('all-note-title-input');
+      const bEl = document.getElementById('all-note-body-input');
+      if (tEl) tEl.value = prevTitle;
+      if (bEl) { bEl.value = prevText; bEl.focus(); }
+      return;
     }
 
     if (scope === 'note') {
@@ -3513,27 +4091,30 @@
     if (restored) { restored.value = prevText; restored.focus(); }
   }
 
-  async function uploadQueuedAttachments(queued, { messageId = null, replyId = null, noteId = null }) {
+  async function uploadQueuedAttachments(queued, { messageId = null, replyId = null, noteId = null, projectId = null }) {
+    const pid = projectId || state.activeProject?.id;
+    if (!pid) throw new Error('No target project selected for attachment upload.');
     for (const item of queued) {
       const f = item.file;
-      const safeName = (f.name || (f.type === 'application/pdf' ? 'document.pdf' : 'image.png'))
+      const mime = item.mimeType || inferMimeType(f) || 'application/octet-stream';
+      const safeName = (f.name || (mime === 'application/pdf' ? 'document.pdf' : 'image.png'))
         .replace(/[^a-zA-Z0-9._-]/g, '_')
         .slice(0, 100);
       const storagePath = noteId
-        ? `${state.activeProject.id}/private/${state.user.id}/${crypto.randomUUID()}_${safeName}`
-        : `${state.activeProject.id}/${crypto.randomUUID()}_${safeName}`;
+        ? `${pid}/private/${state.user.id}/${crypto.randomUUID()}_${safeName}`
+        : `${pid}/${crypto.randomUUID()}_${safeName}`;
       const { error: upErr } = await sb.storage
         .from('project-attachments')
-        .upload(storagePath, f, { contentType: f.type, upsert: false });
+        .upload(storagePath, f, { contentType: mime, upsert: false });
       if (upErr) throw upErr;
 
       const row = {
-        project_id: state.activeProject.id,
+        project_id: pid,
         message_id: messageId,
         reply_id: replyId,
         uploader_id: state.user.id,
         filename: f.name || safeName,
-        mime_type: f.type,
+        mime_type: mime,
         size_bytes: f.size,
         storage_path: storagePath,
       };
@@ -3803,8 +4384,13 @@
       const msg = state.messages.find((m) => m.id === msgId);
       const input = document.getElementById(`edit-msg-input-${msgId}`);
       if (!msg || !input) return;
-      const nextContent = input.value.trim();
-      if (!nextContent && (!msg.attachments || !msg.attachments.length)) {
+      const titleInput = document.getElementById(`edit-msg-note-title-${msgId}`);
+      const isShared = Boolean(parseSharedNoteMessage(msg.content));
+      const rawBody = input.value.trim();
+      const rawTitle = titleInput ? titleInput.value.trim() : '';
+      const nextContent = isShared ? encodeSharedNoteMessage(rawTitle, rawBody) : rawBody;
+      const isEmpty = isShared ? !rawTitle && !rawBody : !rawBody;
+      if (isEmpty && (!msg.attachments || !msg.attachments.length)) {
         toast('Message cannot be empty.');
         input.focus();
         return;
@@ -3948,6 +4534,9 @@
     threadFileInput?.addEventListener('change', (e) => queueFiles(e.target.files, 'thread'));
 
     const discussionPane = document.getElementById('pane-discussion');
+    bindFileDropZone(discussionPane, 'chat');
+    const activeThreadDrawer = document.getElementById('active-thread-drawer');
+    if (activeThreadDrawer) bindFileDropZone(activeThreadDrawer, 'thread', { isInner: true });
     discussionPane?.querySelectorAll('[data-remove-pending]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-remove-pending');
@@ -4138,7 +4727,77 @@
     root.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', closeModal));
   }
 
+  function getAvailableProjectCategories() {
+    const seen = new Map();
+    const add = (val) => {
+      const clean = String(val || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) seen.set(key, clean);
+    };
+    PROJECT_TAGS.forEach(add);
+    (state.projects || []).forEach((p) => add(p.tag));
+    if (state.activeProject?.tag) add(state.activeProject.tag);
+    return Array.from(seen.values());
+  }
+
+  function renderCategoryPickerHtml(inputId, selectedValue, categories) {
+    const current = String(selectedValue || '').trim();
+    const listId = `${inputId}-list`;
+    return `
+      <input
+        id="${esc(inputId)}"
+        class="input"
+        list="${esc(listId)}"
+        value="${esc(current)}"
+        placeholder="Type a custom category or select one below…"
+        maxlength="48"
+        autocomplete="off"
+        required
+      />
+      <datalist id="${esc(listId)}">
+        ${categories.map((c) => `<option value="${esc(c)}"></option>`).join('')}
+      </datalist>
+      <div class="category-chip-row" data-cat-chips="${esc(inputId)}" aria-label="Existing categories">
+        ${categories
+          .map(
+            (c) =>
+              `<button type="button" class="category-chip ${c.toLowerCase() === current.toLowerCase() ? 'active' : ''}" data-pick-cat="${esc(c)}">${esc(c)}</button>`
+          )
+          .join('')}
+      </div>
+      <span class="field-hint">Select an existing category or type any new category name.</span>
+    `;
+  }
+
+  function bindCategoryPicker(inputId) {
+    const input = document.getElementById(inputId);
+    const chipRow = document.querySelector(`[data-cat-chips="${inputId}"]`);
+    if (!input || !chipRow) return;
+
+    const syncActive = () => {
+      const cur = input.value.trim().toLowerCase();
+      chipRow.querySelectorAll('[data-pick-cat]').forEach((btn) => {
+        const val = (btn.getAttribute('data-pick-cat') || '').trim().toLowerCase();
+        btn.classList.toggle('active', Boolean(cur) && val === cur);
+      });
+    };
+
+    chipRow.querySelectorAll('[data-pick-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        input.value = btn.getAttribute('data-pick-cat') || '';
+        syncActive();
+        input.focus();
+      });
+    });
+
+    input.addEventListener('input', syncActive);
+    syncActive();
+  }
+
   function openNewProjectModal() {
+    const categories = getAvailableProjectCategories();
+    const defaultCat = categories[0] || 'Research';
     showModal(`
       <div class="modal-card" role="dialog" aria-modal="true">
         <div class="modal-header">
@@ -4153,7 +4812,7 @@
             </div>
             <div class="field">
               <label for="np-tag">Category</label>
-              <select id="np-tag" class="select">${PROJECT_TAGS.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}</select>
+              ${renderCategoryPickerHtml('np-tag', defaultCat, categories)}
             </div>
             <div class="field">
               <label for="np-desc">Research Question / Abstract (optional)</label>
@@ -4167,11 +4826,12 @@
         </form>
       </div>
     `);
+    bindCategoryPicker('np-tag');
     document.getElementById('np-title')?.focus();
     document.getElementById('new-project-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const title = document.getElementById('np-title').value.trim();
-      const tag = document.getElementById('np-tag').value;
+      const tag = document.getElementById('np-tag').value.trim() || 'Research';
       const description = document.getElementById('np-desc').value.trim();
       const { data, error } = await sb
         .from('projects')
@@ -4240,6 +4900,7 @@
       return;
     }
 
+    const categories = getAvailableProjectCategories();
     showModal(`
       <div class="modal-card" role="dialog" aria-modal="true" aria-label="Edit project details">
         <div class="modal-header">
@@ -4254,7 +4915,7 @@
             </div>
             <div class="field">
               <label for="ep-tag">Category</label>
-              <select id="ep-tag" class="select">${PROJECT_TAGS.map((t) => `<option value="${esc(t)}" ${t === p.tag ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+              ${renderCategoryPickerHtml('ep-tag', p.tag || 'Research', categories)}
             </div>
             <div class="field">
               <label for="ep-desc">Abstract / Description</label>
@@ -4271,10 +4932,11 @@
         </form>
       </div>
     `);
+    bindCategoryPicker('ep-tag');
     document.getElementById('edit-project-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const title = document.getElementById('ep-title').value.trim();
-      const tag = document.getElementById('ep-tag').value;
+      const tag = document.getElementById('ep-tag').value.trim() || 'Research';
       const description = document.getElementById('ep-desc').value.trim();
       const { error } = await sb
         .from('projects')
@@ -4430,7 +5092,8 @@
   }
 
   function openStartThreadModal(msg, isRename = false) {
-    const defaultTitle = msg.thread ? msg.thread.title : msg.content.slice(0, 56) || 'Attachment thread';
+    const plain = getMessagePlainText(msg.content);
+    const defaultTitle = msg.thread ? msg.thread.title : plain.slice(0, 56) || 'Attachment thread';
     showModal(`
       <div class="modal-card" role="dialog" aria-modal="true">
         <div class="modal-header">
@@ -4440,7 +5103,7 @@
         <form id="start-thread-form">
           <div class="modal-body">
             <div style="padding:10px 12px;border-radius:8px;background:var(--bg-canvas);font-size:13px;color:var(--ink-secondary);">
-              <strong>${esc(msg.author.name)}:</strong> ${esc((msg.content || '(attachment)').slice(0, 140))}
+              <strong>${esc(msg.author.name)}:</strong> ${esc((plain || '(attachment)').slice(0, 140))}
             </div>
             <div class="field">
               <label for="thread-title-input">Thread Name</label>
@@ -4539,6 +5202,11 @@
     state.landingView = 'projects';
     state.projects = [];
     state.allNotes = [];
+    state.allNoteTargetProjectId = '';
+    state.allNoteComposerTags = [];
+    state.allNotePendingFiles = [];
+    state.allNoteCaptureError = '';
+    state.allNoteTagsByProject = {};
     state.selectedMessageIds = [];
     state.pendingNoteBundles = [];
     state.editingNoteBundles = [];
@@ -4563,6 +5231,17 @@
         renderDiscussionPane();
       }
     }
+  });
+
+  window.addEventListener('dragover', (e) => {
+    if (isFileDrag(e)) e.preventDefault();
+  });
+  window.addEventListener('drop', (e) => {
+    document.querySelectorAll('.file-drop-active').forEach((n) => n.classList.remove('file-drop-active'));
+    if (isFileDrag(e)) e.preventDefault();
+  });
+  window.addEventListener('dragend', () => {
+    document.querySelectorAll('.file-drop-active').forEach((n) => n.classList.remove('file-drop-active'));
   });
 
   init();
