@@ -16,20 +16,41 @@
     authError: '',
     authNotice: '',
     loading: true,
+    landingView: 'projects', // 'projects' | 'all-notes'
     projects: [],
-    projectFilter: 'all',
+    allNotes: [],
+    allNotesLoading: false,
+    allNotesProjectFilter: 'all',
+    allNotesTagFilter: 'all',
+    allNotesPinnedOnly: false,
+    allNotesSearch: '',
+    editingAllNoteId: null,
+    projectFilter: 'all', // 'all' | 'owned' | 'shared' | 'archived'
     projectSearch: '',
+    libraryActionMode: null, // null | 'archive' | 'delete'
+    selectedProjectIds: [],
     activeProject: null,
     notes: [],
+    projectNoteTags: [...QUICK_TAGS],
     noteFilterTag: 'all',
     notePinnedOnly: false,
     noteSearch: '',
     composerTags: [],
     editingNoteId: null,
+    editingNoteTags: [],
+    pendingNoteFiles: [], // { tempId, file, previewUrl }
+    pendingEditNoteFiles: [],
+    removedEditNoteAttIds: [],
+    pendingNoteBundle: [], // staged chat message snapshots for Concentration View
+    uploadingNote: false,
     messages: [],
+    selectedMessageIds: [],
     activeThreadMessageId: null,
     activeThreadReplies: [],
     showAllThreadsIndex: false,
+    showPinnedDrawer: false,
+    editingMessageId: null,
+    editingReplyId: null,
     pendingChatFiles: [], // { tempId, file, previewUrl }
     pendingThreadFiles: [],
     uploading: false,
@@ -46,6 +67,8 @@
     users: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
     userPlus: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>`,
     plus: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`,
+    archive: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>`,
+    restore: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>`,
     search: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
     back: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
     copy: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
@@ -59,6 +82,8 @@
     trash: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
     shareRight: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`,
     saveLeft: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>`,
+    checkSquare: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
+    grip: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/></svg>`,
     close: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
     logout: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>`,
   };
@@ -99,6 +124,20 @@
     const days = Math.floor(hours / 24);
     if (days < 7) return `${days}d ago`;
     return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function formatFullDate(iso) {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+    } catch {
+      return iso;
+    }
   }
 
   function formatBytes(bytes) {
@@ -179,20 +218,29 @@
 
   // ---- Data Loaders ----
   async function loadMyProfile(userId) {
-    // Retry briefly in case the on_auth_user_created trigger just ran
-    for (let i = 0; i < 4; i += 1) {
-      const { data } = await sb.from('profiles').select('*').eq('id', userId).maybeSingle();
-      if (data) return mapProfile(data);
-      await new Promise((r) => setTimeout(r, 250));
+    const { data, error } = await sb.from('profiles').select('*').eq('id', userId).maybeSingle();
+    if (error) throw new Error(`Profile query failed: ${error.message}`);
+    if (data) return mapProfile(data);
+
+    // Self-heal if user was created before the trigger existed
+    const { data: ensured, error: rpcErr } = await sb.rpc('ensure_my_profile');
+    if (!rpcErr && ensured) {
+      const row = Array.isArray(ensured) ? ensured[0] : ensured;
+      if (row) return mapProfile(row);
     }
-    return null;
+
+    throw new Error(
+      rpcErr
+        ? `Signed in, but profile setup failed (${rpcErr.message}). Please run the profile backfill SQL in Supabase SQL Editor.`
+        : 'Signed in, but no profile row exists in public.profiles for this user. Please run the profile backfill SQL in Supabase SQL Editor.'
+    );
   }
 
   async function loadProjects() {
     const { data: projectsRaw, error } = await sb
       .from('projects')
       .select(`
-        id, title, description, tag, owner_id, created_at, updated_at,
+        id, title, description, tag, owner_id, archived, created_at, updated_at,
         project_members ( role, added_at, profiles ( id, user_code, name, affiliation, avatar_color ) )
       `)
       .order('updated_at', { ascending: false });
@@ -233,6 +281,7 @@
         description: p.description,
         tag: p.tag,
         ownerId: p.owner_id,
+        archived: Boolean(p.archived),
         createdAt: p.created_at,
         updatedAt: p.updated_at,
         members,
@@ -271,23 +320,93 @@
     };
   }
 
+  function normalizeNoteTag(raw) {
+    return String(raw || '')
+      .trim()
+      .replace(/^#+/, '')
+      .replace(/\s+/g, '-')
+      .replace(/[#<>"'`\\]/g, '')
+      .slice(0, 28);
+  }
+
+  async function saveProjectNoteTags(projectId, nextTags) {
+    const cleaned = [];
+    const seen = new Set();
+    for (const raw of nextTags || []) {
+      const t = normalizeNoteTag(raw);
+      if (!t) continue;
+      const key = t.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cleaned.push(t);
+    }
+    state.projectNoteTags = cleaned;
+    const { error } = await sb.from('private_note_settings').upsert(
+      {
+        project_id: projectId,
+        user_id: state.user.id,
+        custom_tags: cleaned,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'project_id,user_id' }
+    );
+    if (error) {
+      toast('Tag updated locally — run the latest SQL migration in Supabase to persist custom #tags.');
+    }
+    return cleaned;
+  }
+
   async function loadPrivateNotes(projectId) {
-    const { data, error } = await sb
-      .from('private_notes')
-      .select('*')
-      .eq('project_id', projectId)
-      .eq('user_id', state.user.id)
-      .order('pinned', { ascending: false })
-      .order('updated_at', { ascending: false });
-    if (error) throw error;
-    state.notes = (data || []).map((n) => ({
+    const [notesRes, settingsRes, attsRes] = await Promise.all([
+      sb
+        .from('private_notes')
+        .select('*')
+        .eq('project_id', projectId)
+        .eq('user_id', state.user.id)
+        .order('pinned', { ascending: false })
+        .order('updated_at', { ascending: false }),
+      sb
+        .from('private_note_settings')
+        .select('custom_tags')
+        .eq('project_id', projectId)
+        .eq('user_id', state.user.id)
+        .maybeSingle(),
+      sb
+        .from('attachments')
+        .select('*')
+        .eq('project_id', projectId)
+        .eq('uploader_id', state.user.id)
+        .order('created_at', { ascending: true }),
+    ]);
+    if (notesRes.error) throw notesRes.error;
+
+    if (!settingsRes.error && settingsRes.data && Array.isArray(settingsRes.data.custom_tags)) {
+      state.projectNoteTags = settingsRes.data.custom_tags;
+    } else {
+      state.projectNoteTags = [...QUICK_TAGS];
+    }
+
+    const rawNoteAtts = (!attsRes.error ? attsRes.data || [] : []).filter((a) => Boolean(a.note_id));
+    const hydratedNoteAtts = rawNoteAtts.length ? await hydrateAttachments(rawNoteAtts) : [];
+    const attsByNote = new Map();
+    for (const a of hydratedNoteAtts) {
+      const raw = rawNoteAtts.find((x) => x.id === a.id);
+      if (raw?.note_id) {
+        if (!attsByNote.has(raw.note_id)) attsByNote.set(raw.note_id, []);
+        attsByNote.get(raw.note_id).push(a);
+      }
+    }
+
+    state.notes = (notesRes.data || []).map((n) => ({
       id: n.id,
       projectId: n.project_id,
       userId: n.user_id,
       title: n.title || '',
       content: n.content || '',
       tags: n.tags || [],
+      messageBundle: Array.isArray(n.message_bundle) ? n.message_bundle : [],
       pinned: Boolean(n.pinned),
+      attachments: attsByNote.get(n.id) || [],
       createdAt: n.created_at,
       updatedAt: n.updated_at,
     }));
@@ -310,12 +429,13 @@
     ]);
     if (msgsRes.error) throw msgsRes.error;
 
-    const allAtts = await hydrateAttachments(attsRes.data || []);
+    const discussionRawAtts = (attsRes.data || []).filter((a) => !a.note_id);
+    const allAtts = await hydrateAttachments(discussionRawAtts);
     const attsByMsg = new Map();
     const attsByReply = new Map();
     for (const a of allAtts) {
       if (a.storagePath) {
-        const raw = (attsRes.data || []).find((x) => x.id === a.id);
+        const raw = discussionRawAtts.find((x) => x.id === a.id);
         if (raw?.message_id) {
           if (!attsByMsg.has(raw.message_id)) attsByMsg.set(raw.message_id, []);
           attsByMsg.get(raw.message_id).push(a);
@@ -342,6 +462,7 @@
         messageId: rep.message_id,
         projectId: rep.project_id,
         content: rep.content || '',
+        editedAt: rep.edited_at || null,
         createdAt: rep.created_at,
         author: mapProfile(rep.author) || { id: rep.author_id, userCode: '', name: 'Member', avatarColor: '#2B4C7E' },
         attachments: attsByReply.get(rep.id) || [],
@@ -369,6 +490,8 @@
         id: m.id,
         projectId: m.project_id,
         content: m.content || '',
+        pinned: Boolean(m.pinned),
+        editedAt: m.edited_at || null,
         createdAt: m.created_at,
         author,
         attachments,
@@ -409,7 +532,9 @@
         try {
           await Promise.all([loadProjectDetails(projectId), loadDiscussion(projectId)]);
           renderWorkspaceHeader();
-          renderDiscussionPane();
+          if (!state.editingMessageId && !state.editingReplyId && !state.selectedMessageIds.length) {
+            renderDiscussionPane();
+          }
         } catch {}
       }, 220);
     };
@@ -431,9 +556,19 @@
       state.activeThreadMessageId = null;
       state.activeThreadReplies = [];
       state.showAllThreadsIndex = false;
+      state.showPinnedDrawer = false;
+      state.editingMessageId = null;
+      state.editingReplyId = null;
+      state.selectedMessageIds = [];
       state.pendingChatFiles = [];
       state.pendingThreadFiles = [];
+      state.pendingNoteFiles = [];
+      state.pendingEditNoteFiles = [];
+      state.removedEditNoteAttIds = [];
+      state.pendingNoteBundle = [];
+      state.composerTags = [];
       state.editingNoteId = null;
+      state.editingNoteTags = [];
       state.noteFilterTag = 'all';
       state.notePinnedOnly = false;
       state.noteSearch = '';
@@ -446,12 +581,97 @@
     }
   }
 
+  async function loadAllNotes() {
+    state.allNotesLoading = true;
+    try {
+      const [notesRes, attsRes] = await Promise.all([
+        sb
+          .from('private_notes')
+          .select('*')
+          .eq('user_id', state.user.id)
+          .order('pinned', { ascending: false })
+          .order('updated_at', { ascending: false }),
+        sb
+          .from('attachments')
+          .select('*')
+          .eq('uploader_id', state.user.id)
+          .order('created_at', { ascending: true }),
+      ]);
+      if (notesRes.error) throw notesRes.error;
+
+      const rawNoteAtts = (!attsRes.error ? attsRes.data || [] : []).filter((a) => Boolean(a.note_id));
+      const hydrated = rawNoteAtts.length ? await hydrateAttachments(rawNoteAtts) : [];
+      const attsByNote = new Map();
+      for (const a of hydrated) {
+        const raw = rawNoteAtts.find((x) => x.id === a.id);
+        if (raw?.note_id) {
+          if (!attsByNote.has(raw.note_id)) attsByNote.set(raw.note_id, []);
+          attsByNote.get(raw.note_id).push(a);
+        }
+      }
+
+      const activeById = new Map(state.projects.map((p) => [p.id, p]));
+      state.allNotes = (notesRes.data || []).map((n) => {
+        const activeProj = n.project_id ? activeById.get(n.project_id) : null;
+        const projectStatus = activeProj ? 'active' : n.project_id ? 'left' : 'deleted';
+        const projectLabel = activeProj?.title || n.project_title || (projectStatus === 'deleted' ? 'Deleted project' : 'Left project');
+        const projectKey = activeProj ? `proj:${activeProj.id}` : `ret:${projectStatus}:${projectLabel.toLowerCase()}`;
+        return {
+          id: n.id,
+          projectId: n.project_id || null,
+          projectLabel,
+          projectStatus,
+          projectKey,
+          userId: n.user_id,
+          title: n.title || '',
+          content: n.content || '',
+          tags: n.tags || [],
+          messageBundle: Array.isArray(n.message_bundle) ? n.message_bundle : [],
+          pinned: Boolean(n.pinned),
+          attachments: attsByNote.get(n.id) || [],
+          createdAt: n.created_at,
+          updatedAt: n.updated_at,
+        };
+      });
+    } catch (err) {
+      toast(err.message || 'Could not load all notes');
+    } finally {
+      state.allNotesLoading = false;
+    }
+  }
+
+  async function openAllNotesView() {
+    state.landingView = 'all-notes';
+    state.libraryActionMode = null;
+    state.selectedProjectIds = [];
+    state.editingAllNoteId = null;
+    state.allNotesLoading = true;
+    render();
+    await loadProjects();
+    await loadAllNotes();
+    render();
+  }
+
   async function closeProject() {
     unsubscribeRealtime();
+    closeContextMenu();
     state.activeProject = null;
     state.activeThreadMessageId = null;
     state.showAllThreadsIndex = false;
+    state.showPinnedDrawer = false;
+    state.editingMessageId = null;
+    state.editingReplyId = null;
+    state.selectedMessageIds = [];
+    state.pendingNoteFiles = [];
+    state.pendingEditNoteFiles = [];
+    state.removedEditNoteAttIds = [];
+    state.pendingNoteBundle = [];
+    state.editingNoteId = null;
+    state.editingNoteTags = [];
     await loadProjects();
+    if (state.landingView === 'all-notes') {
+      await loadAllNotes();
+    }
     render();
   }
 
@@ -466,10 +686,15 @@
     }
     state.configured = true;
     sb = window.supabase.createClient(cfg.url, cfg.key);
-    const { data: { session } } = await sb.auth.getSession();
-    if (session?.user) {
-      state.user = await loadMyProfile(session.user.id);
-      if (state.user) await loadProjects();
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session?.user) {
+        state.user = await loadMyProfile(session.user.id);
+        if (state.user) await loadProjects();
+      }
+    } catch (err) {
+      state.authError = err.message || 'Could not restore session.';
+      state.user = null;
     }
     state.loading = false;
     render();
@@ -492,6 +717,11 @@
       return;
     }
     if (!state.activeProject) {
+      if (state.landingView === 'all-notes') {
+        app.innerHTML = renderAllNotesView();
+        bindAllNotesEvents();
+        return;
+      }
       app.innerHTML = renderLibraryView();
       bindLibraryEvents();
       return;
@@ -600,13 +830,13 @@
             <form id="login-form" class="auth-form">
               <div class="field">
                 <label for="login-email">Email</label>
-                <input id="login-email" type="email" class="input" placeholder="you@university.edu" required autocomplete="email" />
+                <input id="login-email" type="email" class="input" placeholder="you@university.edu" value="${esc(state.loginEmail || '')}" required autocomplete="email" />
               </div>
               <div class="field">
                 <label for="login-password">Password</label>
                 <input id="login-password" type="password" class="input" placeholder="Enter your password" required autocomplete="current-password" />
               </div>
-              <button type="submit" class="btn btn-primary" style="width:100%;padding:10px;">Sign In to Workspace</button>
+              <button type="submit" id="btn-login-submit" class="btn btn-primary" style="width:100%;padding:10px;">Sign In to Workspace</button>
             </form>
 
             <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-subtle);font-size:12px;color:var(--ink-muted);">
@@ -625,16 +855,21 @@
       state.authNotice = '';
       const email = document.getElementById('login-email').value.trim();
       const password = document.getElementById('login-password').value;
-      const { data, error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) {
-        state.authError = error.message;
-        render();
-        return;
+      state.loginEmail = email;
+      const submitBtn = document.getElementById('btn-login-submit');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Signing in…';
       }
-      state.user = await loadMyProfile(data.user.id);
-      if (state.user) {
+      try {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        state.user = await loadMyProfile(data.user.id);
         await loadProjects();
         toast(`Welcome back, ${state.user.name}`);
+      } catch (err) {
+        state.user = null;
+        state.authError = err?.message || String(err) || 'Sign-in failed.';
       }
       render();
     });
@@ -646,8 +881,13 @@
   function getFilteredProjects() {
     const q = state.projectSearch.trim().toLowerCase();
     return state.projects.filter((p) => {
-      if (state.projectFilter === 'owned' && p.ownerId !== state.user.id) return false;
-      if (state.projectFilter === 'shared' && p.ownerId === state.user.id) return false;
+      if (state.projectFilter === 'archived') {
+        if (!p.archived) return false;
+      } else {
+        if (p.archived) return false;
+        if (state.projectFilter === 'owned' && p.ownerId !== state.user.id) return false;
+        if (state.projectFilter === 'shared' && p.ownerId === state.user.id) return false;
+      }
       if (q) {
         const hay = `${p.title} ${p.description} ${p.tag} ${p.members.map((m) => `${m.name} ${m.userCode}`).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -656,8 +896,7 @@
     });
   }
 
-  function renderLibraryView() {
-    const list = getFilteredProjects();
+  function renderLandingTopbar() {
     return `
       <header class="topbar">
         <div class="topbar-left">
@@ -665,6 +904,14 @@
             <span class="brand-icon">${icons.book}</span>
             <span>Quokka</span>
           </div>
+          <nav class="topbar-nav" aria-label="Main navigation">
+            <button type="button" id="btn-nav-projects" class="topbar-nav-btn ${state.landingView === 'projects' ? 'active' : ''}">
+              <span>Projects</span>
+            </button>
+            <button type="button" id="btn-nav-all-notes" class="topbar-nav-btn ${state.landingView === 'all-notes' ? 'active' : ''}">
+              ${icons.lock} <span>All Notes</span>
+            </button>
+          </nav>
         </div>
         <div class="topbar-right">
           <button type="button" id="btn-copy-my-id" class="id-badge clickable" title="Click to copy your User ID so others can add you to projects">
@@ -680,6 +927,19 @@
           </button>
         </div>
       </header>
+    `;
+  }
+
+  function renderLibraryView() {
+    const list = getFilteredProjects();
+    const activeCount = state.projects.filter((p) => !p.archived).length;
+    const archivedCount = state.projects.filter((p) => p.archived).length;
+    const inArchivedTab = state.projectFilter === 'archived';
+    const mode = state.libraryActionMode;
+    const selCount = state.selectedProjectIds.length;
+
+    return `
+      ${renderLandingTopbar()}
 
       <main class="library-container">
         <div class="library-header">
@@ -689,16 +949,52 @@
               Each project pairs your private quick notes (随手记) with a shared threaded discussion.
             </p>
           </div>
-          <button type="button" id="btn-new-project" class="btn btn-primary">
-            ${icons.plus} <span>New Project</span>
-          </button>
+          <div class="library-actions">
+            <button type="button" id="btn-open-all-notes" class="btn btn-secondary">
+              ${icons.lock} <span>All Notes</span>
+            </button>
+            <button type="button" id="btn-mode-archive" class="btn ${mode === 'archive' ? 'btn-primary' : 'btn-secondary'}">
+              ${inArchivedTab ? icons.restore : icons.archive}
+              <span>${inArchivedTab ? 'Restore' : 'Archive'}</span>
+            </button>
+            <button type="button" id="btn-mode-delete" class="btn ${mode === 'delete' ? 'btn-danger' : 'btn-secondary'}">
+              ${icons.trash}
+              <span>Delete</span>
+            </button>
+            <button type="button" id="btn-new-project" class="btn btn-primary">
+              ${icons.plus} <span>New Project</span>
+            </button>
+          </div>
         </div>
+
+        ${
+          mode
+            ? `
+          <div class="bulk-action-bar ${mode === 'delete' ? 'danger' : ''}">
+            <div style="font-size:13px;">
+              ${
+                mode === 'delete'
+                  ? `<strong>Select projects to delete</strong> (only projects you own can be deleted — others can be left from each card) · <span>${selCount} selected</span>`
+                  : `<strong>Select projects to ${inArchivedTab ? 'restore' : 'archive'}</strong> · <span>${selCount} selected</span>`
+              }
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" id="btn-bulk-cancel" class="btn btn-secondary btn-sm">Cancel</button>
+              <button type="button" id="btn-bulk-confirm" class="btn ${mode === 'delete' ? 'btn-danger' : 'btn-primary'} btn-sm" ${selCount === 0 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ''}>
+                ${mode === 'delete' ? `Delete Selected (${selCount})` : `${inArchivedTab ? 'Restore' : 'Archive'} Selected (${selCount})`}
+              </button>
+            </div>
+          </div>
+        `
+            : ''
+        }
 
         <div class="library-controls">
           <div class="filter-tabs" role="tablist">
-            <button type="button" class="filter-tab ${state.projectFilter === 'all' ? 'active' : ''}" data-pfilter="all">All Projects (${state.projects.length})</button>
+            <button type="button" class="filter-tab ${state.projectFilter === 'all' ? 'active' : ''}" data-pfilter="all">All Projects (${activeCount})</button>
             <button type="button" class="filter-tab ${state.projectFilter === 'owned' ? 'active' : ''}" data-pfilter="owned">Owned by Me</button>
             <button type="button" class="filter-tab ${state.projectFilter === 'shared' ? 'active' : ''}" data-pfilter="shared">Shared with Me</button>
+            <button type="button" class="filter-tab ${state.projectFilter === 'archived' ? 'active' : ''}" data-pfilter="archived">Archived (${archivedCount})</button>
           </div>
           <div class="search-box">
             ${icons.search}
@@ -710,9 +1006,15 @@
           list.length === 0
             ? `
           <div class="empty-state">
-            <h3>No projects here yet</h3>
-            <p style="margin:0 0 18px;">Start a new research project, or share your User ID (<strong class="mono">${esc(state.user.userCode)}</strong>) with a collaborator.</p>
-            <button type="button" id="btn-empty-new-project" class="btn btn-primary">${icons.plus} Create Your First Project</button>
+            <h3>${inArchivedTab ? 'No archived projects' : 'No projects here yet'}</h3>
+            <p style="margin:0 0 18px;">
+              ${
+                inArchivedTab
+                  ? 'Projects you archive will appear here and can be restored anytime.'
+                  : `Start a new research project, or share your User ID (<strong class="mono">${esc(state.user.userCode)}</strong>) with a collaborator.`
+              }
+            </p>
+            ${inArchivedTab ? '' : `<button type="button" id="btn-empty-new-project" class="btn btn-primary">${icons.plus} Create Your First Project</button>`}
           </div>
         `
             : `<div class="project-grid">${list.map(renderProjectCard).join('')}</div>`
@@ -725,11 +1027,50 @@
     const isShared = p.members.length > 1;
     const owner = p.members.find((m) => m.id === p.ownerId) || { id: p.ownerId, userCode: '', name: 'Owner', avatarColor: '#1F4E46' };
     const isMine = p.ownerId === state.user.id;
+    const mode = state.libraryActionMode;
+    const isSelected = state.selectedProjectIds.includes(p.id);
+    const cannotSelect = mode === 'delete' && !isMine;
+    const cardClasses = [
+      'project-card',
+      p.archived ? 'archived-card' : '',
+      isSelected ? 'selected' : '',
+      isSelected && mode === 'delete' ? 'delete-selected' : '',
+      cannotSelect ? 'disabled-select' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
     return `
-      <article class="project-card" data-open-project="${esc(p.id)}" tabindex="0" role="button">
+      <article class="${cardClasses}" data-open-project="${esc(p.id)}" data-owned="${isMine ? '1' : '0'}" tabindex="0" role="button">
         <div class="project-card-top">
-          <span class="tag-chip ${isShared ? 'shared' : ''}">${esc(p.tag)}</span>
-          <span class="mono" style="font-size:11px;color:var(--ink-muted);">${esc(timeAgo(p.updatedAt))}</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${
+              mode
+                ? `<input type="checkbox" class="project-select-check" data-select-project="${esc(p.id)}" ${isSelected ? 'checked' : ''} ${cannotSelect ? 'disabled' : ''} aria-label="Select ${esc(p.title)}" />`
+                : ''
+            }
+            <span class="tag-chip ${isShared ? 'shared' : ''}">${esc(p.tag)}</span>
+            ${p.archived ? `<span class="id-badge">Archived</span>` : ''}
+          </div>
+          <div class="project-card-top-right">
+            <span class="mono" style="font-size:11px;color:var(--ink-muted);">${esc(timeAgo(p.updatedAt))}</span>
+            ${
+              !mode
+                ? `
+              <div class="project-card-quick-actions">
+                <button type="button" class="btn btn-icon" style="width:26px;height:26px;" data-quick-archive="${esc(p.id)}" title="${p.archived ? 'Restore project' : 'Archive project'}">
+                  ${p.archived ? icons.restore : icons.archive}
+                </button>
+                ${
+                  isMine
+                    ? `<button type="button" class="btn btn-icon" style="width:26px;height:26px;color:var(--accent-danger);" data-quick-delete="${esc(p.id)}" title="Delete project">${icons.trash}</button>`
+                    : `<button type="button" class="btn btn-icon" style="width:26px;height:26px;color:var(--ink-secondary);" data-quick-leave="${esc(p.id)}" title="Leave project (keep your private notes)">${icons.logout}</button>`
+                }
+              </div>
+            `
+                : ''
+            }
+          </div>
         </div>
         <h2 class="project-card-title">${esc(p.title)}</h2>
         <p class="project-card-desc">${esc(p.description || 'No description added yet.')}</p>
@@ -754,16 +1095,716 @@
     `;
   }
 
-  function bindLibraryEvents() {
+  async function setProjectsArchived(projectIds, archived) {
+    if (!projectIds.length) return;
+    const { error } = await sb
+      .from('projects')
+      .update({ archived, updated_at: new Date().toISOString() })
+      .in('id', projectIds);
+    if (error) {
+      toast(error.message);
+      return;
+    }
+    state.libraryActionMode = null;
+    state.selectedProjectIds = [];
+    await loadProjects();
+    render();
+    toast(
+      archived
+        ? `Archived ${projectIds.length === 1 ? 'project' : `${projectIds.length} projects`}`
+        : `Restored ${projectIds.length === 1 ? 'project' : `${projectIds.length} projects`}`
+    );
+  }
+
+  function openDeleteProjectsConfirmModal(projectsToDelete, { fromWorkspace = false } = {}) {
+    if (!projectsToDelete.length) return;
+    const single = projectsToDelete.length === 1;
+    showModal(`
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <h3>${single ? 'Delete Project?' : `Delete ${projectsToDelete.length} Projects?`}</h3>
+          <button type="button" class="btn btn-icon" data-close-modal>${icons.close}</button>
+        </div>
+        <div class="modal-body">
+          <p style="margin:0;font-size:13.5px;color:var(--ink-secondary);">
+            This permanently deletes ${single ? `<strong>${esc(projectsToDelete[0].title)}</strong>` : `these ${projectsToDelete.length} projects`} along with all shared discussions, threads, and discussion attachments for everyone.
+          </p>
+          <div class="info-banner">
+            Each member’s own <strong>Private Quick Notes</strong> (including attached images &amp; PDFs) will be kept in their <strong>All Notes</strong> section.
+          </div>
+          ${
+            !single
+              ? `<ul style="margin:0;padding-left:18px;font-size:13px;color:var(--ink-primary);">
+                  ${projectsToDelete.map((p) => `<li>${esc(p.title)}</li>`).join('')}
+                </ul>`
+              : ''
+          }
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+          <button type="button" id="btn-confirm-delete-projects" class="btn btn-danger">Permanently Delete</button>
+        </div>
+      </div>
+    `);
+    document.getElementById('btn-confirm-delete-projects')?.addEventListener('click', async () => {
+      const ids = projectsToDelete.map((p) => p.id);
+      const { error } = await sb.from('projects').delete().in('id', ids);
+      if (error) {
+        toast(error.message);
+        return;
+      }
+      closeModal();
+      state.libraryActionMode = null;
+      state.selectedProjectIds = [];
+      if (fromWorkspace) {
+        toast('Project deleted — your private notes are kept in All Notes');
+        await closeProject();
+        return;
+      }
+      await loadProjects();
+      render();
+      toast(`Deleted ${ids.length === 1 ? 'project' : `${ids.length} projects`} — private notes kept in All Notes`);
+    });
+  }
+
+  function openLeaveProjectConfirmModal(project, { fromWorkspace = false } = {}) {
+    if (!project) return;
+    showModal(`
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="Leave project">
+        <div class="modal-header">
+          <h3>Leave Project?</h3>
+          <button type="button" class="btn btn-icon" data-close-modal>${icons.close}</button>
+        </div>
+        <div class="modal-body">
+          <p style="margin:0;font-size:13.5px;color:var(--ink-secondary);">
+            You are about to leave <strong>${esc(project.title)}</strong>. You will no longer see its shared discussion or threads unless the owner adds you again.
+          </p>
+          <div class="info-banner">
+            Your <strong>Private Quick Notes</strong> from this project (and their attachments) will be safely retained in your <strong>All Notes</strong> section.
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+          <button type="button" id="btn-confirm-leave-project" class="btn btn-danger">Leave Project</button>
+        </div>
+      </div>
+    `);
+    document.getElementById('btn-confirm-leave-project')?.addEventListener('click', async () => {
+      const { error } = await sb
+        .from('project_members')
+        .delete()
+        .match({ project_id: project.id, user_id: state.user.id });
+      if (error) {
+        toast(error.message || 'Could not leave project');
+        return;
+      }
+      closeModal();
+      if (fromWorkspace) {
+        toast('Left project — your private notes are kept in All Notes');
+        await closeProject();
+        return;
+      }
+      await loadProjects();
+      render();
+      toast('Left project — your private notes are kept in All Notes');
+    });
+  }
+
+  // =========================================================================
+  // ALL PRIVATE NOTES PAGE (across active, left, and deleted projects)
+  // =========================================================================
+  function getFilteredAllNotes() {
+    const q = state.allNotesSearch.trim().toLowerCase();
+    return state.allNotes.filter((n) => {
+      if (state.allNotesPinnedOnly && !n.pinned) return false;
+      if (state.allNotesProjectFilter === 'retained' && n.projectStatus === 'active') return false;
+      if (
+        state.allNotesProjectFilter !== 'all' &&
+        state.allNotesProjectFilter !== 'retained' &&
+        n.projectKey !== state.allNotesProjectFilter
+      ) {
+        return false;
+      }
+      if (
+        state.allNotesTagFilter !== 'all' &&
+        !(n.tags || []).some((t) => t.toLowerCase() === state.allNotesTagFilter.toLowerCase())
+      ) {
+        return false;
+      }
+      if (
+        q &&
+        !(n.title || '').toLowerCase().includes(q) &&
+        !(n.content || '').toLowerCase().includes(q) &&
+        !(n.projectLabel || '').toLowerCase().includes(q) &&
+        !(n.tags || []).some((t) => t.toLowerCase().includes(q)) &&
+        !(n.attachments || []).some((a) => (a.filename || '').toLowerCase().includes(q)) &&
+        !(n.messageBundle || []).some(
+          (m) => (m.content || '').toLowerCase().includes(q) || (m.author?.name || '').toLowerCase().includes(q)
+        )
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function renderNoteDigestCard(noteId, bundle, scope) {
+    if (!bundle || !bundle.length) return '';
+    const uniqueAuthors = [];
+    const seenAuthors = new Set();
+    for (const m of bundle) {
+      const a = m.author || { name: 'Member', avatarColor: '#2B4C7E' };
+      const k = a.id || a.name;
+      if (!seenAuthors.has(k)) {
+        seenAuthors.add(k);
+        uniqueAuthors.push(a);
+      }
+    }
+    const first = bundle[0];
+    const firstText = (first.content || '').replace(/\s+/g, ' ').trim() || (first.attachments?.length ? `[${first.attachments[0].filename}]` : '(message)');
+    const extraCount = bundle.length - 1;
+    const previewLine = `${first.author?.name || 'Member'}: ${firstText}${extraCount > 0 ? ` · +${extraCount} more` : ''}`;
+    return `
+      <button type="button" class="note-digest-card" data-open-digest="${esc(noteId)}" data-digest-scope="${esc(scope)}" title="Click to view all ${bundle.length} saved messages">
+        <div class="note-digest-top">
+          <span class="note-digest-title">
+            <span class="avatar-stack">${uniqueAuthors.slice(0, 3).map((a) => avatarHtml(a, 18)).join('')}</span>
+            <span>Concentration View · ${bundle.length} ${bundle.length === 1 ? 'message' : 'messages'}</span>
+          </span>
+          <span class="note-digest-cta">Open →</span>
+        </div>
+        <div class="note-digest-preview">${esc(previewLine)}</div>
+      </button>
+    `;
+  }
+
+  async function openNoteDigestModal({ title, projectLabel, bundle }) {
+    if (!bundle || !bundle.length) return;
+    // Hydrate any saved attachment storagePaths on the fly so images & PDFs work even after leaving/deleting the project
+    const rawAtts = [];
+    for (const m of bundle) {
+      for (const a of m.attachments || []) {
+        if (a.storagePath) {
+          rawAtts.push({
+            id: a.id || `${m.id}_${a.filename}`,
+            filename: a.filename,
+            mime_type: a.mimeType,
+            size_bytes: a.sizeBytes || 0,
+            storage_path: a.storagePath,
+          });
+        }
+      }
+    }
+    const hydrated = rawAtts.length ? await hydrateAttachments(rawAtts) : [];
+    const hydratedByPath = new Map(hydrated.map((h) => [h.storagePath, h]));
+
+    const hydratedMapById = new Map();
+    const renderBundleAtts = (atts) => {
+      if (!atts || !atts.length) return '';
+      const resolved = atts
+        .map((a) => {
+          const hit = hydratedByPath.get(a.storagePath);
+          if (!hit || !hit.url) return null;
+          hydratedMapById.set(hit.id, hit);
+          return hit;
+        })
+        .filter(Boolean);
+      return renderAttachmentsHtml(resolved);
+    };
+
+    showModal(`
+      <div class="modal-card digest-modal" role="dialog" aria-modal="true" aria-label="Saved chat messages">
+        <div class="modal-header">
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h3>${esc(title || 'Saved Chat Snapshot')}</h3>
+              <span class="id-badge">${bundle.length} ${bundle.length === 1 ? 'message' : 'messages'}</span>
+            </div>
+            <div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">
+              Concentration View${projectLabel ? ` · from “${esc(projectLabel)}”` : ''} · Retained privately in your notes
+            </div>
+          </div>
+          <button type="button" class="btn btn-icon" data-close-modal>${icons.close}</button>
+        </div>
+        <div class="digest-modal-list">
+          ${bundle
+            .map(
+              (m) => `
+            <div class="digest-msg-item">
+              ${avatarHtml(m.author || { name: 'Member', avatarColor: '#2B4C7E' }, 32)}
+              <div class="message-body">
+                <div class="message-meta">
+                  <span class="message-author">${esc(m.author?.name || 'Member')}</span>
+                  ${m.author?.userCode ? `<span class="message-author-id">${esc(m.author.userCode)}</span>` : ''}
+                  <span class="message-time" title="${esc(formatFullDate(m.createdAt))}">${esc(formatFullDate(m.createdAt) || timeAgo(m.createdAt))}</span>
+                </div>
+                ${m.content ? `<div class="message-text">${esc(m.content)}${renderEditedTagHtml(m.editedAt)}</div>` : ''}
+                ${renderBundleAtts(m.attachments)}
+              </div>
+            </div>
+          `
+            )
+            .join('')}
+        </div>
+        <div class="modal-footer" style="justify-content:space-between;">
+          <span style="font-size:12px;color:var(--ink-muted);">Frozen snapshot — kept even if you leave or the project is deleted.</span>
+          <button type="button" class="btn btn-primary btn-sm" data-close-modal>Close</button>
+        </div>
+      </div>
+    `);
+
+    document.getElementById('modal-root')?.querySelectorAll('[data-preview-att]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const att = hydratedMapById.get(el.getAttribute('data-preview-att'));
+        if (att) openAttachmentPreviewModal(att);
+      });
+    });
+  }
+
+  function buildMessageSnapshots(msgIds) {
+    const idSet = new Set(msgIds || []);
+    return state.messages
+      .filter((m) => idSet.has(m.id))
+      .map((m) => ({
+        id: m.id,
+        content: m.content || '',
+        createdAt: m.createdAt,
+        editedAt: m.editedAt || null,
+        author: {
+          id: m.author.id,
+          name: m.author.name,
+          userCode: m.author.userCode || '',
+          avatarColor: m.author.avatarColor || '#1F4E46',
+        },
+        attachments: (m.attachments || []).map((a) => ({
+          id: a.id,
+          filename: a.filename,
+          mimeType: a.mimeType,
+          sizeBytes: a.sizeBytes || 0,
+          storagePath: a.storagePath || '',
+        })),
+      }));
+  }
+
+  async function freezeBundleAttachments(bundle) {
+    if (!bundle || !bundle.length || !state.activeProject) return [];
+    const privatePrefix = `${state.activeProject.id}/private/${state.user.id}/`;
+    const frozen = [];
+    for (const m of bundle) {
+      const nextAtts = [];
+      for (const a of m.attachments || []) {
+        let finalPath = a.storagePath || '';
+        if (finalPath && !finalPath.startsWith(privatePrefix)) {
+          try {
+            const safeName = (a.filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
+            const privatePath = `${privatePrefix}${crypto.randomUUID()}_${safeName}`;
+            const { error: cpErr } = await sb.storage.from('project-attachments').copy(finalPath, privatePath);
+            if (!cpErr) finalPath = privatePath;
+          } catch {}
+        }
+        nextAtts.push({ ...a, storagePath: finalPath });
+      }
+      frozen.push({ ...m, attachments: nextAtts });
+    }
+    return frozen;
+  }
+
+  function collectPrivatePathsFromNote(note) {
+    const paths = [];
+    for (const a of note?.attachments || []) {
+      if (a.storagePath && a.storagePath.includes(`/private/${state.user.id}/`)) paths.push(a.storagePath);
+    }
+    for (const m of note?.messageBundle || []) {
+      for (const a of m.attachments || []) {
+        if (a.storagePath && a.storagePath.includes(`/private/${state.user.id}/`)) paths.push(a.storagePath);
+      }
+    }
+    return paths;
+  }
+
+  function stageMessagesToNoteComposer(msgIds) {
+    const snapshots = buildMessageSnapshots(msgIds);
+    if (!snapshots.length) return;
+    const prevTitle = document.getElementById('quick-note-title-input')?.value || '';
+    const prevBody = document.getElementById('quick-note-input')?.value || '';
+    const mergedMap = new Map();
+    for (const m of state.pendingNoteBundle) mergedMap.set(m.id, m);
+    for (const m of snapshots) mergedMap.set(m.id, m);
+    state.pendingNoteBundle = Array.from(mergedMap.values()).sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    );
+    state.selectedMessageIds = [];
+    if (state.layoutMode === 'discussion') {
+      state.layoutMode = 'split';
+      render();
+    } else {
+      renderPrivatePane();
+      renderDiscussionPane();
+    }
+    const tEl = document.getElementById('quick-note-title-input');
+    const bEl = document.getElementById('quick-note-input');
+    if (tEl) tEl.value = prevTitle;
+    if (bEl) bEl.value = prevBody;
+    tEl?.focus();
+    toast(
+      `Staged ${snapshots.length === 1 ? '1 message' : `${snapshots.length} messages`} into Create Private Note`
+    );
+  }
+
+  function closeContextMenu() {
+    document.getElementById('msg-context-menu')?.remove();
+  }
+
+  function renderAllNoteCard(n) {
+    const isEditing = state.editingAllNoteId === n.id;
+    const statusLabel = n.projectStatus === 'deleted' ? 'Deleted project' : n.projectStatus === 'left' ? 'Left project' : '';
+    return `
+      <article class="note-card ${n.pinned ? 'pinned' : ''}" data-all-note-id="${esc(n.id)}">
+        <div class="all-note-project-row">
+          ${
+            n.projectStatus === 'active'
+              ? `<button type="button" class="all-note-project-pill clickable" data-open-note-project="${esc(n.projectId)}" title="Open project ${esc(n.projectLabel)}">
+                  ${icons.book} <span>${esc(n.projectLabel)}</span> →
+                </button>`
+              : `<span class="all-note-project-pill retained" title="Retained note from ${esc(n.projectLabel)}">
+                  ${icons.book} <span>${esc(n.projectLabel)}</span>
+                </span>`
+          }
+          ${statusLabel ? `<span class="all-note-status-tag">${esc(statusLabel)}</span>` : ''}
+        </div>
+
+        <div class="note-card-header">
+          <span class="note-timestamp">
+            ${n.pinned ? `<span class="pin-badge">Pinned</span> · ` : ''}${esc(timeAgo(n.updatedAt))}
+          </span>
+          <div class="note-actions">
+            <button type="button" class="btn btn-icon" data-all-pin-note="${esc(n.id)}" title="${n.pinned ? 'Unpin' : 'Pin'}">${icons.pin}</button>
+            <button type="button" class="btn btn-icon" data-all-edit-note="${esc(n.id)}" title="Edit note">${icons.edit}</button>
+            <button type="button" class="btn btn-icon" data-all-delete-note="${esc(n.id)}" title="Delete note">${icons.trash}</button>
+          </div>
+        </div>
+
+        ${
+          isEditing
+            ? `
+          <div class="note-edit-area">
+            <input id="all-edit-title-${esc(n.id)}" class="input" placeholder="Note title (optional)…" value="${esc(n.title || '')}" style="font-weight:600;" />
+            <textarea id="all-edit-body-${esc(n.id)}" class="textarea">${esc(n.content)}</textarea>
+            <div style="display:flex;gap:8px;justify-content:flex-end;">
+              <button type="button" class="btn btn-secondary btn-sm" data-all-cancel-edit>Cancel</button>
+              <button type="button" class="btn btn-primary btn-sm" data-all-save-edit="${esc(n.id)}">Save Changes</button>
+            </div>
+          </div>
+        `
+            : `
+          ${n.title ? `<h3 class="note-title">${esc(n.title)}</h3>` : ''}
+          ${n.content ? `<div class="note-content">${esc(n.content)}</div>` : ''}
+          ${renderNoteDigestCard(n.id, n.messageBundle, 'all-notes')}
+          ${renderAttachmentsHtml(n.attachments)}
+          ${n.tags && n.tags.length ? `<div class="note-card-tags">${n.tags.map((t) => `<button type="button" class="note-tag note-tag-clickable" data-all-note-tag="${esc(t)}" title="Filter by #${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
+        `
+        }
+      </article>
+    `;
+  }
+
+  function renderAllNotesView() {
+    const filtered = getFilteredAllNotes();
+    const retainedCount = state.allNotes.filter((n) => n.projectStatus !== 'active').length;
+    const allTags = getUniqueTags(state.allNotes.flatMap((n) => n.tags || []));
+
+    const projectBuckets = new Map();
+    for (const n of state.allNotes) {
+      if (!projectBuckets.has(n.projectKey)) {
+        projectBuckets.set(n.projectKey, {
+          key: n.projectKey,
+          label: n.projectLabel,
+          status: n.projectStatus,
+          count: 0,
+        });
+      }
+      projectBuckets.get(n.projectKey).count += 1;
+    }
+    const bucketList = Array.from(projectBuckets.values()).sort((a, b) => {
+      if (a.status === 'active' && b.status !== 'active') return -1;
+      if (a.status !== 'active' && b.status === 'active') return 1;
+      return a.label.localeCompare(b.label);
+    });
+
+    return `
+      ${renderLandingTopbar()}
+
+      <main class="library-container">
+        <div class="library-header">
+          <div>
+            <h1>All Private Notes <span style="font-weight:400;color:var(--ink-muted);">· 随手记</span></h1>
+            <p class="library-subtitle">
+              All of your private notes labelled by project — including notes retained from projects you left or that were deleted.
+            </p>
+          </div>
+          <div class="library-actions">
+            <button type="button" id="btn-back-to-projects-list" class="btn btn-secondary">
+              ${icons.back} <span>Back to Projects</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="all-notes-controls">
+          <div class="all-notes-filters-left">
+            <select id="all-notes-project-select" class="select all-notes-project-select" aria-label="Filter notes by project">
+              <option value="all" ${state.allNotesProjectFilter === 'all' ? 'selected' : ''}>All Projects (${state.allNotes.length} notes)</option>
+              ${
+                retainedCount > 0
+                  ? `<option value="retained" ${state.allNotesProjectFilter === 'retained' ? 'selected' : ''}>Retained from Left / Deleted Projects (${retainedCount})</option>`
+                  : ''
+              }
+              ${bucketList
+                .map((b) => {
+                  const suffix = b.status === 'deleted' ? ' · Deleted' : b.status === 'left' ? ' · Left' : '';
+                  return `<option value="${esc(b.key)}" ${state.allNotesProjectFilter === b.key ? 'selected' : ''}>${esc(b.label)}${suffix} (${b.count})</option>`;
+                })
+                .join('')}
+            </select>
+            <button type="button" id="btn-all-notes-pinned" class="tag-toggle ${state.allNotesPinnedOnly ? 'active' : ''}" style="padding:7px 12px;font-size:12px;">
+              Pinned Only
+            </button>
+          </div>
+          <div class="search-box">
+            ${icons.search}
+            <input id="all-notes-search-input" class="input" placeholder="Search notes, projects, #tags..." value="${esc(state.allNotesSearch)}" />
+          </div>
+        </div>
+
+        ${
+          allTags.length
+            ? `
+          <div class="all-notes-tags-row">
+            <button type="button" class="tag-toggle ${state.allNotesTagFilter === 'all' ? 'active' : ''}" data-all-note-tag="all">All Tags</button>
+            ${allTags.map((t) => `<button type="button" class="tag-toggle ${state.allNotesTagFilter.toLowerCase() === t.toLowerCase() ? 'active' : ''}" data-all-note-tag="${esc(t)}">#${esc(t)}</button>`).join('')}
+          </div>
+        `
+            : ''
+        }
+
+        ${
+          state.allNotesLoading
+            ? `<div class="empty-state"><h3>Loading your private notes…</h3></div>`
+            : filtered.length === 0
+              ? `
+            <div class="empty-state">
+              <h3>${state.allNotes.length === 0 ? 'No private notes yet' : 'No notes match your filters'}</h3>
+              <p style="margin:0 0 18px;">
+                ${
+                  state.allNotes.length === 0
+                    ? 'Open any research project and jot down Private Quick Notes — they will all be organized here by project.'
+                    : 'Try clearing your search, tag, or project filter.'
+                }
+              </p>
+              ${
+                state.allNotes.length === 0
+                  ? `<button type="button" id="btn-empty-go-projects" class="btn btn-primary">Browse Research Projects</button>`
+                  : `<button type="button" id="btn-clear-all-notes-filters" class="btn btn-secondary">Clear Filters</button>`
+              }
+            </div>
+          `
+              : `<div class="all-notes-grid">${filtered.map(renderAllNoteCard).join('')}</div>`
+        }
+      </main>
+    `;
+  }
+
+  function bindLandingTopbarEvents() {
+    document.getElementById('btn-nav-projects')?.addEventListener('click', () => {
+      state.landingView = 'projects';
+      render();
+    });
+    document.getElementById('btn-nav-all-notes')?.addEventListener('click', openAllNotesView);
     document.getElementById('btn-copy-my-id')?.addEventListener('click', () => copyText(state.user.userCode, 'Copied User ID'));
     document.getElementById('btn-account-settings')?.addEventListener('click', openAccountSettingsModal);
     document.getElementById('btn-logout')?.addEventListener('click', handleLogout);
+  }
+
+  function bindAllNotesEvents() {
+    bindLandingTopbarEvents();
+
+    const goProjects = () => {
+      state.landingView = 'projects';
+      render();
+    };
+    document.getElementById('btn-back-to-projects-list')?.addEventListener('click', goProjects);
+    document.getElementById('btn-empty-go-projects')?.addEventListener('click', goProjects);
+
+    document.getElementById('btn-clear-all-notes-filters')?.addEventListener('click', () => {
+      state.allNotesProjectFilter = 'all';
+      state.allNotesTagFilter = 'all';
+      state.allNotesPinnedOnly = false;
+      state.allNotesSearch = '';
+      render();
+    });
+
+    document.getElementById('all-notes-project-select')?.addEventListener('change', (e) => {
+      state.allNotesProjectFilter = e.target.value;
+      render();
+    });
+
+    document.getElementById('btn-all-notes-pinned')?.addEventListener('click', () => {
+      state.allNotesPinnedOnly = !state.allNotesPinnedOnly;
+      render();
+    });
+
+    document.querySelectorAll('[data-all-note-tag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.allNotesTagFilter = btn.getAttribute('data-all-note-tag');
+        render();
+      });
+    });
+
+    const searchInput = document.getElementById('all-notes-search-input');
+    searchInput?.addEventListener('input', (e) => {
+      state.allNotesSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const next = document.getElementById('all-notes-search-input');
+      if (next) {
+        next.focus();
+        next.setSelectionRange(pos, pos);
+      }
+    });
+
+    document.querySelectorAll('[data-open-note-project]').forEach((btn) => {
+      btn.addEventListener('click', () => openProject(btn.getAttribute('data-open-note-project')));
+    });
+
+    document.querySelectorAll('[data-preview-att]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const att = findAttachmentById(el.getAttribute('data-preview-att'));
+        if (att) openAttachmentPreviewModal(att);
+      });
+    });
+
+    document.querySelectorAll('[data-open-digest]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-open-digest');
+        const note = state.allNotes.find((n) => n.id === id);
+        if (note && note.messageBundle?.length) {
+          openNoteDigestModal({
+            title: note.title || 'Saved Chat Snapshot',
+            projectLabel: note.projectLabel,
+            bundle: note.messageBundle,
+          });
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-all-pin-note]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-all-pin-note');
+        const note = state.allNotes.find((n) => n.id === id);
+        if (!note) return;
+        const { error } = await sb
+          .from('private_notes')
+          .update({ pinned: !note.pinned, updated_at: new Date().toISOString() })
+          .eq('id', id);
+        if (error) return toast(error.message);
+        await loadAllNotes();
+        render();
+      });
+    });
+
+    document.querySelectorAll('[data-all-edit-note]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editingAllNoteId = btn.getAttribute('data-all-edit-note');
+        render();
+        document.getElementById(`all-edit-title-${state.editingAllNoteId}`)?.focus();
+      });
+    });
+
+    document.querySelectorAll('[data-all-cancel-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editingAllNoteId = null;
+        render();
+      });
+    });
+
+    document.querySelectorAll('[data-all-save-edit]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-all-save-edit');
+        const note = state.allNotes.find((n) => n.id === id);
+        const title = document.getElementById(`all-edit-title-${id}`)?.value.trim() || '';
+        const content = document.getElementById(`all-edit-body-${id}`)?.value.trim() || '';
+        if (!title && !content && !(note?.attachments || []).length && !(note?.messageBundle || []).length) {
+          toast('Note cannot be completely empty.');
+          return;
+        }
+        const { error } = await sb
+          .from('private_notes')
+          .update({ title, content, updated_at: new Date().toISOString() })
+          .eq('id', id);
+        if (error) return toast(error.message);
+        state.editingAllNoteId = null;
+        await loadAllNotes();
+        render();
+        toast('Private note updated');
+      });
+    });
+
+    document.querySelectorAll('[data-all-delete-note]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-all-delete-note');
+        const note = state.allNotes.find((n) => n.id === id);
+        const { error } = await sb.from('private_notes').delete().eq('id', id);
+        if (error) return toast(error.message);
+        const paths = collectPrivatePathsFromNote(note);
+        if (paths.length) {
+          sb.storage.from('project-attachments').remove(paths).catch(() => {});
+        }
+        state.allNotes = state.allNotes.filter((n) => n.id !== id);
+        render();
+        toast('Note deleted');
+      });
+    });
+  }
+
+  function bindLibraryEvents() {
+    bindLandingTopbarEvents();
+    document.getElementById('btn-open-all-notes')?.addEventListener('click', openAllNotesView);
     document.getElementById('btn-new-project')?.addEventListener('click', openNewProjectModal);
     document.getElementById('btn-empty-new-project')?.addEventListener('click', openNewProjectModal);
+
+    document.getElementById('btn-mode-archive')?.addEventListener('click', () => {
+      state.libraryActionMode = state.libraryActionMode === 'archive' ? null : 'archive';
+      state.selectedProjectIds = [];
+      render();
+    });
+
+    document.getElementById('btn-mode-delete')?.addEventListener('click', () => {
+      state.libraryActionMode = state.libraryActionMode === 'delete' ? null : 'delete';
+      state.selectedProjectIds = [];
+      render();
+    });
+
+    document.getElementById('btn-bulk-cancel')?.addEventListener('click', () => {
+      state.libraryActionMode = null;
+      state.selectedProjectIds = [];
+      render();
+    });
+
+    document.getElementById('btn-bulk-confirm')?.addEventListener('click', async () => {
+      if (!state.selectedProjectIds.length) return;
+      if (state.libraryActionMode === 'archive') {
+        const archiveFlag = state.projectFilter !== 'archived';
+        await setProjectsArchived(state.selectedProjectIds, archiveFlag);
+      } else if (state.libraryActionMode === 'delete') {
+        const targets = state.projects.filter((p) => state.selectedProjectIds.includes(p.id) && p.ownerId === state.user.id);
+        openDeleteProjectsConfirmModal(targets);
+      }
+    });
 
     document.querySelectorAll('[data-pfilter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.projectFilter = btn.getAttribute('data-pfilter');
+        state.libraryActionMode = null;
+        state.selectedProjectIds = [];
         render();
       });
     });
@@ -780,13 +1821,70 @@
       }
     });
 
+    document.querySelectorAll('[data-quick-archive]').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-quick-archive');
+        const proj = state.projects.find((p) => p.id === id);
+        if (proj) await setProjectsArchived([id], !proj.archived);
+      });
+    });
+
+    document.querySelectorAll('[data-quick-delete]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-quick-delete');
+        const proj = state.projects.find((p) => p.id === id);
+        if (proj) openDeleteProjectsConfirmModal([proj]);
+      });
+    });
+
+    document.querySelectorAll('[data-quick-leave]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-quick-leave');
+        const proj = state.projects.find((p) => p.id === id);
+        if (proj) openLeaveProjectConfirmModal(proj);
+      });
+    });
+
+    const toggleSelect = (id, isOwned) => {
+      if (state.libraryActionMode === 'delete' && !isOwned) {
+        toast('Only the project owner can delete a project. Click the Leave icon on the card instead.');
+        return;
+      }
+      if (state.selectedProjectIds.includes(id)) {
+        state.selectedProjectIds = state.selectedProjectIds.filter((x) => x !== id);
+      } else {
+        state.selectedProjectIds = [...state.selectedProjectIds, id];
+      }
+      render();
+    };
+
+    document.querySelectorAll('[data-select-project]').forEach((cb) => {
+      cb.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = cb.getAttribute('data-select-project');
+        const proj = state.projects.find((p) => p.id === id);
+        toggleSelect(id, proj?.ownerId === state.user.id);
+      });
+    });
+
     document.querySelectorAll('[data-open-project]').forEach((card) => {
-      const open = () => openProject(card.getAttribute('data-open-project'));
-      card.addEventListener('click', open);
+      const id = card.getAttribute('data-open-project');
+      const isOwned = card.getAttribute('data-owned') === '1';
+      const act = () => {
+        if (state.libraryActionMode) {
+          toggleSelect(id, isOwned);
+        } else {
+          openProject(id);
+        }
+      };
+      card.addEventListener('click', act);
       card.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          open();
+          act();
         }
       });
     });
@@ -815,11 +1913,12 @@
 
   function renderWorkspaceHeaderInner() {
     const p = state.activeProject;
+    const isOwner = p.ownerId === state.user.id;
     return `
       <div class="topbar-left">
         <button type="button" id="btn-back-projects" class="btn btn-ghost btn-sm">${icons.back} <span>Projects</span></button>
         <div class="workspace-title-group">
-          <h1 id="workspace-project-title" class="workspace-project-title" title="Click to edit project details">${esc(p.title)}</h1>
+          <h1 id="workspace-project-title" class="workspace-project-title" title="${isOwner ? 'Click to edit project details' : 'Click to view project README'}">${esc(p.title)}</h1>
           <span class="tag-chip">${esc(p.tag)}</span>
         </div>
       </div>
@@ -854,12 +1953,21 @@
     const q = state.noteSearch.trim().toLowerCase();
     return state.notes.filter((n) => {
       if (state.notePinnedOnly && !n.pinned) return false;
-      if (state.noteFilterTag !== 'all' && !(n.tags || []).includes(state.noteFilterTag)) return false;
+      if (
+        state.noteFilterTag !== 'all' &&
+        !(n.tags || []).some((t) => t.toLowerCase() === state.noteFilterTag.toLowerCase())
+      ) {
+        return false;
+      }
       if (
         q &&
         !(n.title || '').toLowerCase().includes(q) &&
         !(n.content || '').toLowerCase().includes(q) &&
-        !(n.tags || []).some((t) => t.includes(q))
+        !(n.tags || []).some((t) => t.toLowerCase().includes(q)) &&
+        !(n.attachments || []).some((a) => (a.filename || '').toLowerCase().includes(q)) &&
+        !(n.messageBundle || []).some(
+          (m) => (m.content || '').toLowerCase().includes(q) || (m.author?.name || '').toLowerCase().includes(q)
+        )
       ) {
         return false;
       }
@@ -867,27 +1975,78 @@
     });
   }
 
+  function getUniqueTags(list) {
+    const out = [];
+    const seen = new Set();
+    for (const raw of list || []) {
+      const t = normalizeNoteTag(raw);
+      if (!t) continue;
+      const k = t.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(t);
+    }
+    return out;
+  }
+
   function renderPrivatePaneInner() {
     const filtered = getFilteredNotes();
-    const usedTags = Array.from(new Set(state.notes.flatMap((n) => n.tags || [])));
+    const composerPalette = getUniqueTags([...state.projectNoteTags, ...state.composerTags]);
+    const usedTags = getUniqueTags(state.notes.flatMap((n) => n.tags || []));
+    const pendingBundleCount = state.pendingNoteBundle.length;
     return `
       <div class="pane-header">
         <div class="pane-header-title">
           <h2>Private Quick Notes <span style="font-weight:400;color:var(--ink-muted);">· 随手记</span></h2>
           <span class="privacy-pill">${icons.lock} Only visible to you</span>
         </div>
-        <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${state.notes.length} notes</span>
+        <div class="pane-header-actions">
+          <button type="button" id="btn-manage-note-tags" class="btn btn-secondary btn-sm" title="Customize #tags for this project">
+            <span># Tags</span>
+          </button>
+          <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${state.notes.length}</span>
+        </div>
       </div>
 
       <div class="quick-capture">
-        <div class="quick-capture-box">
+        <div id="quick-capture-box" class="quick-capture-box">
           <input id="quick-note-title-input" class="quick-note-title-input" placeholder="Note title (optional)…" />
-          <textarea id="quick-note-input" placeholder="Capture a fleeting academic thought, paper citation, hypothesis, or todo… (⌘/Ctrl + Enter to save)"></textarea>
+          <textarea id="quick-note-input" placeholder="Capture a thought, paste a screenshot, or drag selected chat messages here… (⌘/Ctrl + Enter)"></textarea>
+          ${
+            pendingBundleCount
+              ? `
+            <div class="pending-digest-chip">
+              <div class="pending-digest-left">
+                <span>${icons.thread}</span>
+                <span class="pending-digest-text">
+                  <strong>Concentration View</strong> · ${pendingBundleCount} ${pendingBundleCount === 1 ? 'chat message' : 'chat messages'} attached
+                </span>
+              </div>
+              <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
+                <button type="button" id="btn-preview-pending-bundle" class="btn btn-ghost btn-sm" style="padding:3px 7px;">Preview</button>
+                <button type="button" id="btn-clear-pending-bundle" class="btn btn-icon" style="width:22px;height:22px;" title="Remove staged chat messages">${icons.close}</button>
+              </div>
+            </div>
+          `
+              : ''
+          }
+          ${state.pendingNoteFiles.length ? `<div class="quick-capture-pending">${renderPendingFilesHtml(state.pendingNoteFiles, 'note')}</div>` : ''}
           <div class="quick-capture-footer">
             <div class="tag-selector">
-              ${QUICK_TAGS.map((t) => `<button type="button" class="tag-toggle ${state.composerTags.includes(t) ? 'active' : ''}" data-composer-tag="${t}">#${t}</button>`).join('')}
+              ${composerPalette.map((t) => `<button type="button" class="tag-toggle ${state.composerTags.includes(t) ? 'active' : ''}" data-composer-tag="${esc(t)}">#${esc(t)}</button>`).join('')}
+              <span class="custom-tag-inline" title="Create a custom #tag for this project">
+                <span class="custom-tag-hash">#</span>
+                <input id="new-custom-tag-input" class="custom-tag-input" placeholder="add tag" maxlength="28" />
+                <button type="button" id="btn-add-custom-tag" class="custom-tag-add-btn" title="Add #tag">+</button>
+              </span>
             </div>
-            <button type="button" id="btn-capture-note" class="btn btn-primary btn-sm">${icons.plus} Capture Note</button>
+            <div class="quick-capture-actions">
+              <input id="note-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" multiple hidden />
+              <button type="button" id="btn-attach-note" class="btn btn-icon" title="Attach image or PDF (private, up to 10 MB)">${icons.paperclip}</button>
+              <button type="button" id="btn-capture-note" class="btn btn-primary btn-sm" ${state.uploadingNote ? 'disabled' : ''}>
+                ${icons.plus} ${state.uploadingNote ? 'Saving…' : 'Capture Note'}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -896,7 +2055,7 @@
         <div class="notes-filter-chips">
           <button type="button" class="tag-toggle ${state.noteFilterTag === 'all' && !state.notePinnedOnly ? 'active' : ''}" data-note-filter="all">All</button>
           <button type="button" class="tag-toggle ${state.notePinnedOnly ? 'active' : ''}" id="btn-filter-pinned">Pinned</button>
-          ${usedTags.map((t) => `<button type="button" class="tag-toggle ${state.noteFilterTag === t ? 'active' : ''}" data-note-filter="${esc(t)}">#${esc(t)}</button>`).join('')}
+          ${usedTags.map((t) => `<button type="button" class="tag-toggle ${state.noteFilterTag.toLowerCase() === t.toLowerCase() ? 'active' : ''}" data-note-filter="${esc(t)}">#${esc(t)}</button>`).join('')}
         </div>
         <input id="notes-search-input" class="input notes-search" placeholder="Filter notes..." value="${esc(state.noteSearch)}" />
       </div>
@@ -905,7 +2064,7 @@
         ${
           filtered.length === 0
             ? `<div style="text-align:center;padding:40px 16px;color:var(--ink-muted);font-size:13px;">
-                ${state.notes.length === 0 ? 'Your private scratchpad for this project is empty.<br/>Jot rough thoughts above — nobody else in the project can see them.' : 'No notes match your current filter.'}
+                ${state.notes.length === 0 ? 'Your private scratchpad for this project is empty.<br/>Jot rough thoughts, attach private images &amp; PDFs, or right-click &amp; drag chat messages here.' : 'No notes match your current filter.'}
                </div>`
             : filtered.map(renderNoteCard).join('')
         }
@@ -915,6 +2074,10 @@
 
   function renderNoteCard(n) {
     const isEditing = state.editingNoteId === n.id;
+    const editTagPalette = isEditing ? getUniqueTags([...state.projectNoteTags, ...state.editingNoteTags]) : [];
+    const remainingAtts = isEditing
+      ? (n.attachments || []).filter((a) => !state.removedEditNoteAttIds.includes(a.id))
+      : [];
     return `
       <article class="note-card ${n.pinned ? 'pinned' : ''}" data-note-id="${esc(n.id)}">
         <div class="note-card-header">
@@ -933,19 +2096,57 @@
             ? `
           <div class="note-edit-area">
             <input id="edit-note-title-${esc(n.id)}" class="input" placeholder="Note title (optional)…" value="${esc(n.title || '')}" style="font-weight:600;" />
-            <textarea id="edit-note-textarea-${esc(n.id)}" class="textarea">${esc(n.content)}</textarea>
-            <div style="display:flex;gap:8px;justify-content:flex-end;">
-              <button type="button" class="btn btn-secondary btn-sm" data-cancel-edit>Cancel</button>
-              <button type="button" class="btn btn-primary btn-sm" data-save-edit="${esc(n.id)}">Save Changes</button>
+            <textarea id="edit-note-textarea-${esc(n.id)}" class="textarea" data-edit-note-textarea="${esc(n.id)}">${esc(n.content)}</textarea>
+            <div class="tag-selector">
+              ${editTagPalette.map((t) => `<button type="button" class="tag-toggle ${state.editingNoteTags.includes(t) ? 'active' : ''}" data-edit-note-tag="${esc(t)}">#${esc(t)}</button>`).join('')}
+              <span class="custom-tag-inline" title="Add a new #tag to this project">
+                <span class="custom-tag-hash">#</span>
+                <input id="edit-custom-tag-input" class="custom-tag-input" placeholder="add tag" maxlength="28" />
+                <button type="button" id="btn-add-edit-custom-tag" class="custom-tag-add-btn" title="Add #tag">+</button>
+              </span>
+            </div>
+            ${
+              remainingAtts.length
+                ? `
+              <div class="edit-att-list">
+                ${remainingAtts
+                  .map(
+                    (att) => `
+                  <div class="pending-att-chip">
+                    ${att.mimeType.startsWith('image/') ? `<img class="pending-att-thumb" src="${esc(att.url)}" alt="${esc(att.filename)}" />` : `<span class="att-pdf-badge" style="width:26px;height:26px;font-size:9px;">PDF</span>`}
+                    <span class="pending-att-name" title="${esc(att.filename)}">${esc(att.filename)}</span>
+                    <button type="button" class="btn btn-icon" style="width:20px;height:20px;" data-remove-edit-att="${esc(att.id)}" title="Remove attachment">${icons.close}</button>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>
+            `
+                : ''
+            }
+            ${renderPendingFilesHtml(state.pendingEditNoteFiles, 'note-edit')}
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div>
+                <input id="edit-note-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" multiple hidden />
+                <button type="button" id="btn-attach-edit-note" class="btn btn-secondary btn-sm" title="Attach image or PDF">${icons.paperclip} Attach image/PDF</button>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-secondary btn-sm" data-cancel-edit>Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" data-save-edit="${esc(n.id)}" ${state.uploadingNote ? 'disabled' : ''}>
+                  ${state.uploadingNote ? 'Saving…' : 'Save Changes'}
+                </button>
+              </div>
             </div>
           </div>
         `
             : `
           ${n.title ? `<h3 class="note-title">${esc(n.title)}</h3>` : ''}
           ${n.content ? `<div class="note-content">${esc(n.content)}</div>` : ''}
+          ${renderNoteDigestCard(n.id, n.messageBundle, 'workspace')}
+          ${renderAttachmentsHtml(n.attachments)}
+          ${n.tags && n.tags.length ? `<div class="note-card-tags">${n.tags.map((t) => `<button type="button" class="note-tag note-tag-clickable" data-note-filter="${esc(t)}" title="Filter by #${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
         `
         }
-        ${n.tags && n.tags.length ? `<div class="note-card-tags">${n.tags.map((t) => `<span class="note-tag">#${esc(t)}</span>`).join('')}</div>` : ''}
       </article>
     `;
   }
@@ -1013,17 +2214,64 @@
     `;
   }
 
+  function renderEditedTagHtml(editedAt) {
+    if (!editedAt) return '';
+    return `<span class="msg-edited-tag" title="Edited ${esc(formatFullDate(editedAt))}">(edited)</span>`;
+  }
+
   function renderDiscussionHeaderInner() {
     const p = state.activeProject;
     const threadCount = state.messages.filter((m) => m.thread).length;
+    const pinnedCount = state.messages.filter((m) => m.pinned).length;
     return `
       <div class="pane-header-title">
         <h2>Project Discussion</h2>
         <span class="public-pill">${icons.users} Shared · ${p.members.length} ${p.members.length === 1 ? 'member' : 'members'}</span>
       </div>
-      <button type="button" id="btn-all-threads" class="btn btn-secondary btn-sm">
-        ${icons.branch} <span>Threads (${threadCount})</span>
+      <div class="pane-header-actions">
+        <button type="button" id="btn-pinned-messages" class="btn btn-secondary btn-sm btn-pin-header ${pinnedCount > 0 ? 'has-pins' : ''}" title="View pinned messages">
+          ${icons.pin} <span>Pinned (${pinnedCount})</span>
+        </button>
+        <button type="button" id="btn-all-threads" class="btn btn-secondary btn-sm" title="View all discussion threads">
+          ${icons.branch} <span>Threads (${threadCount})</span>
+        </button>
+      </div>
+    `;
+  }
+
+  function renderPinnedSummaryBar(pinnedMessages) {
+    if (!pinnedMessages.length) return '';
+    const latest = pinnedMessages[pinnedMessages.length - 1];
+    const snippet = (latest.content || '').replace(/\s+/g, ' ').trim() || (latest.attachments[0] ? `[Attachment: ${latest.attachments[0].filename}]` : '(pinned message)');
+    return `
+      <button type="button" id="btn-pinned-summary-bar" class="pinned-summary-bar" title="Open all pinned messages">
+        <span class="pinned-summary-left">
+          <span class="pinned-summary-icon">${icons.pin}</span>
+          <span class="pinned-summary-preview"><strong>${esc(latest.author.name)}:</strong> ${esc(snippet)}</span>
+        </span>
+        <span class="pinned-summary-cta">${pinnedMessages.length === 1 ? '1 pinned →' : `View all ${pinnedMessages.length} pinned →`}</span>
       </button>
+    `;
+  }
+
+  function renderSelectionBar() {
+    const count = state.selectedMessageIds.length;
+    if (!count) return '';
+    return `
+      <div id="msg-selection-bar" class="msg-selection-bar" draggable="true" title="Drag this bar or any selected message into Create Private Note">
+        <span class="msg-selection-drag-hint">
+          ${icons.grip}
+          <span>${count} ${count === 1 ? 'message' : 'messages'} selected · Drag into Private Note ←</span>
+        </span>
+        <div class="msg-selection-actions">
+          <button type="button" id="btn-stage-selected-msgs" class="btn btn-primary btn-sm" style="padding:4px 9px;font-size:12px;">
+            ${icons.saveLeft} <span>Add to Note</span>
+          </button>
+          <button type="button" id="btn-clear-selected-msgs" class="btn btn-secondary btn-sm" style="padding:4px 9px;font-size:12px;">
+            Clear
+          </button>
+        </div>
+      </div>
     `;
   }
 
@@ -1031,14 +2279,16 @@
     const activeParent = state.activeThreadMessageId
       ? state.messages.find((m) => m.id === state.activeThreadMessageId)
       : null;
+    const pinnedMessages = state.messages.filter((m) => m.pinned);
 
     return `
       <div id="discussion-pane-header" class="pane-header">${renderDiscussionHeaderInner()}</div>
+      ${state.selectedMessageIds.length ? renderSelectionBar() : renderPinnedSummaryBar(pinnedMessages)}
       <div id="messages-list" class="messages-list">
         ${
           state.messages.length === 0
             ? `<div style="text-align:center;padding:48px 18px;color:var(--ink-muted);font-size:13.5px;">
-                No discussion messages yet.<br/>Start a conversation or attach images &amp; PDFs — any message can branch into a Discord-style thread.
+                No discussion messages yet.<br/>Start a conversation or attach images &amp; PDFs — right-click any message to select &amp; drag into a Private Note, pin, or start a thread.
                </div>`
             : state.messages.map(renderMessageRow).join('')
         }
@@ -1058,20 +2308,57 @@
 
       ${activeParent ? renderThreadDrawer(activeParent) : ''}
       ${!activeParent && state.showAllThreadsIndex ? renderAllThreadsDrawer() : ''}
+      ${!activeParent && !state.showAllThreadsIndex && state.showPinnedDrawer ? renderPinnedMessagesDrawer() : ''}
     `;
   }
 
   function renderMessageRow(m) {
+    const isOwn = m.author.id === state.user.id;
+    const isEditing = state.editingMessageId === m.id;
+    const selectMode = state.selectedMessageIds.length > 0;
+    const isSelected = state.selectedMessageIds.includes(m.id);
+    const rowClasses = [
+      'message-row',
+      m.pinned ? 'pinned-msg' : '',
+      selectMode ? 'msg-selectable' : '',
+      isSelected ? 'msg-selected' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     return `
-      <div class="message-row" data-message-id="${esc(m.id)}">
+      <div class="${rowClasses}" data-message-id="${esc(m.id)}" draggable="${isEditing ? 'false' : 'true'}">
+        ${
+          selectMode
+            ? `<input type="checkbox" class="msg-select-check" data-toggle-select-msg="${esc(m.id)}" ${isSelected ? 'checked' : ''} aria-label="Select message" />`
+            : ''
+        }
         ${avatarHtml(m.author, 34)}
         <div class="message-body">
           <div class="message-meta">
             <span class="message-author">${esc(m.author.name)}</span>
             <span class="message-author-id">${esc(m.author.userCode)}</span>
-            <span class="message-time">${esc(timeAgo(m.createdAt))}</span>
+            <span class="message-time" title="${esc(formatFullDate(m.createdAt))}">${esc(timeAgo(m.createdAt))}</span>
+            ${m.pinned ? `<span class="msg-pinned-pill">${icons.pin} Pinned</span>` : ''}
+            ${!m.content && m.editedAt ? renderEditedTagHtml(m.editedAt) : ''}
           </div>
-          ${m.content ? `<div class="message-text">${esc(m.content)}</div>` : ''}
+          ${
+            isEditing
+              ? `
+            <div class="msg-inline-edit">
+              <textarea id="edit-msg-input-${esc(m.id)}" data-edit-msg-textarea="${esc(m.id)}">${esc(m.content)}</textarea>
+              <div class="msg-inline-edit-footer">
+                <span class="msg-inline-edit-hint">Esc to cancel · Enter to save · Shift+Enter for new line</span>
+                <div class="msg-inline-edit-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" data-cancel-edit-msg>Cancel</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-save-edit-msg="${esc(m.id)}">Save</button>
+                </div>
+              </div>
+            </div>
+          `
+              : m.content
+                ? `<div class="message-text">${esc(m.content)}${renderEditedTagHtml(m.editedAt)}</div>`
+                : ''
+          }
           ${renderAttachmentsHtml(m.attachments)}
 
           ${
@@ -1109,15 +2396,35 @@
           }
         </div>
 
-        <div class="message-hover-bar">
-          ${QUICK_REACTIONS.map((em) => `<button type="button" class="hover-action-btn" data-react-msg="${esc(m.id)}" data-react-emoji="${em}">${em}</button>`).join('')}
-          <button type="button" class="hover-action-btn" data-start-thread="${esc(m.id)}">
-            ${icons.branch} <span>${m.thread ? 'Open Thread' : 'Thread'}</span>
-          </button>
-          <button type="button" class="hover-action-btn" data-save-to-notes="${esc(m.id)}">
-            ${icons.saveLeft} <span>Save Note</span>
-          </button>
-        </div>
+        ${
+          isEditing || selectMode
+            ? ''
+            : `
+          <div class="message-hover-bar">
+            ${QUICK_REACTIONS.map((em) => `<button type="button" class="hover-action-btn" data-react-msg="${esc(m.id)}" data-react-emoji="${em}" title="React ${em}">${em}</button>`).join('')}
+            <span class="hover-bar-divider" aria-hidden="true"></span>
+            <button type="button" class="hover-action-btn" data-start-thread="${esc(m.id)}" title="${m.thread ? 'Open thread' : 'Reply in thread'}">
+              ${icons.branch} <span>${m.thread ? 'Thread' : 'Reply'}</span>
+            </button>
+            <button type="button" class="hover-action-btn ${m.pinned ? 'pinned-active' : ''}" data-pin-msg="${esc(m.id)}" title="${m.pinned ? 'Unpin message' : 'Pin message'}" aria-label="${m.pinned ? 'Unpin message' : 'Pin message'}">
+              ${icons.pin} <span>${m.pinned ? 'Unpin' : 'Pin'}</span>
+            </button>
+            ${
+              isOwn
+                ? `<button type="button" class="hover-action-btn" data-edit-msg="${esc(m.id)}" title="Edit your message" aria-label="Edit message">
+                    ${icons.edit} <span>Edit</span>
+                  </button>`
+                : ''
+            }
+            <button type="button" class="hover-action-btn" data-toggle-select-msg="${esc(m.id)}" title="Select messages to drag into Private Note (or right-click)" aria-label="Select message">
+              ${icons.checkSquare}
+            </button>
+            <button type="button" class="hover-action-btn" data-save-to-notes="${esc(m.id)}" title="Stage into Create Private Note as Concentration View" aria-label="Save to Private Notes">
+              ${icons.saveLeft}
+            </button>
+          </div>
+        `
+        }
       </div>
     `;
   }
@@ -1143,9 +2450,11 @@
               <div class="message-meta">
                 <span class="message-author">${esc(parent.author.name)}</span>
                 <span class="message-author-id">${esc(parent.author.userCode)}</span>
-                <span class="message-time">${esc(timeAgo(parent.createdAt))}</span>
+                <span class="message-time" title="${esc(formatFullDate(parent.createdAt))}">${esc(timeAgo(parent.createdAt))}</span>
+                ${parent.pinned ? `<span class="msg-pinned-pill">${icons.pin} Pinned</span>` : ''}
+                ${!parent.content && parent.editedAt ? renderEditedTagHtml(parent.editedAt) : ''}
               </div>
-              ${parent.content ? `<div class="message-text" style="font-size:13.5px;">${esc(parent.content)}</div>` : ''}
+              ${parent.content ? `<div class="message-text" style="font-size:13.5px;">${esc(parent.content)}${renderEditedTagHtml(parent.editedAt)}</div>` : ''}
               ${renderAttachmentsHtml(parent.attachments)}
             </div>
           </div>
@@ -1156,22 +2465,60 @@
             state.activeThreadReplies.length === 0
               ? `<div style="text-align:center;padding:32px 16px;color:var(--ink-muted);font-size:13px;">No replies yet. Add a follow-up or attach an image/PDF below.</div>`
               : state.activeThreadReplies
-                  .map(
-                    (r) => `
-                <div class="message-row">
+                  .map((r) => {
+                    const isOwnReply = r.author.id === state.user.id;
+                    const isEditingReply = state.editingReplyId === r.id;
+                    return `
+                <div class="message-row" data-reply-id="${esc(r.id)}">
                   ${avatarHtml(r.author, 30)}
                   <div class="message-body">
                     <div class="message-meta">
                       <span class="message-author">${esc(r.author.name)}</span>
                       <span class="message-author-id">${esc(r.author.userCode)}</span>
-                      <span class="message-time">${esc(timeAgo(r.createdAt))}</span>
+                      <span class="message-time" title="${esc(formatFullDate(r.createdAt))}">${esc(timeAgo(r.createdAt))}</span>
+                      ${!r.content && r.editedAt ? renderEditedTagHtml(r.editedAt) : ''}
                     </div>
-                    ${r.content ? `<div class="message-text">${esc(r.content)}</div>` : ''}
+                    ${
+                      isEditingReply
+                        ? `
+                      <div class="msg-inline-edit">
+                        <textarea id="edit-reply-input-${esc(r.id)}" data-edit-reply-textarea="${esc(r.id)}">${esc(r.content)}</textarea>
+                        <div class="msg-inline-edit-footer">
+                          <span class="msg-inline-edit-hint">Esc to cancel · Enter to save</span>
+                          <div class="msg-inline-edit-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" data-cancel-edit-reply>Cancel</button>
+                            <button type="button" class="btn btn-primary btn-sm" data-save-edit-reply="${esc(r.id)}">Save</button>
+                          </div>
+                        </div>
+                      </div>
+                    `
+                        : r.content
+                          ? `<div class="message-text">${esc(r.content)}${renderEditedTagHtml(r.editedAt)}</div>`
+                          : ''
+                    }
                     ${renderAttachmentsHtml(r.attachments)}
                   </div>
+                  ${
+                    isEditingReply
+                      ? ''
+                      : `
+                    <div class="message-hover-bar">
+                      ${
+                        isOwnReply
+                          ? `<button type="button" class="hover-action-btn" data-edit-reply="${esc(r.id)}" title="Edit your reply">
+                              ${icons.edit} <span>Edit</span>
+                            </button>`
+                          : ''
+                      }
+                      <button type="button" class="hover-action-btn" data-save-reply-to-notes="${esc(r.id)}" title="Copy reply to your Private Quick Notes">
+                        ${icons.saveLeft} <span>Save Note</span>
+                      </button>
+                    </div>
+                  `
+                  }
                 </div>
-              `
-                  )
+              `;
+                  })
                   .join('')
           }
         </div>
@@ -1205,7 +2552,7 @@
         <div class="thread-index-list">
           ${
             threaded.length === 0
-              ? `<div style="text-align:center;padding:42px 16px;color:var(--ink-muted);font-size:13px;">No threads yet. Hover any message and click <strong>Thread</strong>.</div>`
+              ? `<div style="text-align:center;padding:42px 16px;color:var(--ink-muted);font-size:13px;">No threads yet. Hover any message and click <strong>Reply</strong>.</div>`
               : threaded
                   .map(
                     (m) => `
@@ -1220,6 +2567,60 @@
                     <span>Updated ${esc(timeAgo(m.thread.lastReplyAt))}</span>
                   </div>
                 </button>
+              `
+                  )
+                  .join('')
+          }
+        </div>
+      </aside>
+    `;
+  }
+
+  function renderPinnedMessagesDrawer() {
+    const pinned = state.messages.filter((m) => m.pinned).slice().reverse();
+    return `
+      <aside class="thread-drawer" aria-label="Pinned messages">
+        <div class="thread-drawer-header">
+          <div class="thread-drawer-title-wrap">
+            <button type="button" id="btn-close-pinned-drawer" class="btn btn-icon">${icons.back}</button>
+            <span style="color:var(--accent-pin);display:flex;">${icons.pin}</span>
+            <h3 class="thread-drawer-title" style="color:var(--accent-pin);">Pinned Messages (${pinned.length})</h3>
+          </div>
+        </div>
+        <div class="thread-index-list">
+          ${
+            pinned.length === 0
+              ? `<div style="text-align:center;padding:42px 16px;color:var(--ink-muted);font-size:13px;">No pinned messages yet.<br/>Hover any discussion message and click <strong>Pin</strong> so key decisions, links, or deadlines stay easy to find.</div>`
+              : pinned
+                  .map(
+                    (m) => `
+                <article class="pinned-drawer-card">
+                  <div class="pinned-drawer-card-top">
+                    <div class="pinned-drawer-author">
+                      ${avatarHtml(m.author, 28)}
+                      <div style="min-width:0;">
+                        <div class="message-meta" style="margin-bottom:0;">
+                          <span class="message-author">${esc(m.author.name)}</span>
+                          <span class="message-author-id">${esc(m.author.userCode)}</span>
+                          <span class="message-time" title="${esc(formatFullDate(m.createdAt))}">${esc(timeAgo(m.createdAt))}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="pinned-drawer-actions">
+                      <button type="button" class="btn btn-secondary btn-sm" data-jump-msg="${esc(m.id)}" title="Jump to message in discussion">Jump</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-pin-msg="${esc(m.id)}" title="Unpin message">Unpin</button>
+                    </div>
+                  </div>
+                  ${m.content ? `<div class="message-text" style="font-size:13.5px;">${esc(m.content)}${renderEditedTagHtml(m.editedAt)}</div>` : ''}
+                  ${renderAttachmentsHtml(m.attachments)}
+                  ${
+                    m.thread
+                      ? `<button type="button" class="btn btn-ghost btn-sm" data-open-thread="${esc(m.id)}" style="align-self:flex-start;color:var(--accent-thread);padding:3px 6px;">
+                          ${icons.branch} <span>${m.thread.replyCount} ${m.thread.replyCount === 1 ? 'reply' : 'replies'} in thread →</span>
+                        </button>`
+                      : ''
+                  }
+                </article>
               `
                   )
                   .join('')
@@ -1296,26 +2697,239 @@
     });
   }
 
+  function openManageNoteTagsModal() {
+    const renderBody = () => `
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="Manage project note tags">
+        <div class="modal-header">
+          <div>
+            <h3>Project Private #Tags</h3>
+            <div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">Only visible to you in “${esc(state.activeProject.title)}”</div>
+          </div>
+          <button type="button" class="btn btn-icon" data-close-modal>${icons.close}</button>
+        </div>
+        <div class="modal-body">
+          <form id="modal-add-tag-form" style="display:flex;gap:8px;">
+            <input id="modal-new-tag-input" class="input" placeholder="e.g. lit-review, chapter-2, 实验 (comma separated)" style="flex:1;" />
+            <button type="submit" class="btn btn-primary btn-sm">${icons.plus} Add</button>
+          </form>
+          <div>
+            <div style="font-size:12px;font-weight:600;color:var(--ink-secondary);margin-bottom:8px;">Active tags in this project (${state.projectNoteTags.length})</div>
+            ${
+              state.projectNoteTags.length === 0
+                ? `<div style="font-size:12.5px;color:var(--ink-muted);padding:12px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);text-align:center;">No tags configured yet. Add your own above.</div>`
+                : `<div class="manage-tags-list">
+                    ${state.projectNoteTags
+                      .map(
+                        (t) => `
+                      <span class="manage-tag-pill">
+                        <span>#${esc(t)}</span>
+                        <button type="button" class="manage-tag-remove" data-delete-project-tag="${esc(t)}" title="Remove #${esc(t)}">${icons.close}</button>
+                      </span>
+                    `
+                      )
+                      .join('')}
+                   </div>`
+            }
+          </div>
+        </div>
+        <div class="modal-footer" style="justify-content:space-between;">
+          <button type="button" id="btn-reset-default-tags" class="btn btn-ghost btn-sm">Restore defaults</button>
+          <button type="button" class="btn btn-primary btn-sm" data-close-modal>Done</button>
+        </div>
+      </div>
+    `;
+
+    const refreshModal = () => {
+      showModal(renderBody());
+      document.getElementById('modal-new-tag-input')?.focus();
+      document.getElementById('modal-add-tag-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const raw = document.getElementById('modal-new-tag-input')?.value || '';
+        const parts = raw.split(/[,，\n]+/).map(normalizeNoteTag).filter(Boolean);
+        if (!parts.length) return;
+        await saveProjectNoteTags(state.activeProject.id, [...state.projectNoteTags, ...parts]);
+        renderPrivatePane();
+        refreshModal();
+      });
+      document.querySelectorAll('[data-delete-project-tag]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const tag = btn.getAttribute('data-delete-project-tag');
+          const next = state.projectNoteTags.filter((t) => t.toLowerCase() !== tag.toLowerCase());
+          state.composerTags = state.composerTags.filter((t) => t.toLowerCase() !== tag.toLowerCase());
+          await saveProjectNoteTags(state.activeProject.id, next);
+          renderPrivatePane();
+          refreshModal();
+        });
+      });
+      document.getElementById('btn-reset-default-tags')?.addEventListener('click', async () => {
+        await saveProjectNoteTags(state.activeProject.id, [...QUICK_TAGS]);
+        renderPrivatePane();
+        refreshModal();
+        toast('Restored default #tags');
+      });
+    };
+
+    refreshModal();
+  }
+
   function bindPrivatePaneEvents() {
+    const pane = document.getElementById('pane-private');
+    if (!pane) return;
+
     const titleInput = document.getElementById('quick-note-title-input');
     const noteInput = document.getElementById('quick-note-input');
+
+    const preserveComposerRender = () => {
+      const prevTitle = document.getElementById('quick-note-title-input')?.value || '';
+      const prevBody = document.getElementById('quick-note-input')?.value || '';
+      const prevScroll = document.getElementById('notes-list')?.scrollTop;
+      renderPrivatePane();
+      const nextTitle = document.getElementById('quick-note-title-input');
+      const nextBody = document.getElementById('quick-note-input');
+      if (nextTitle) nextTitle.value = prevTitle;
+      if (nextBody) nextBody.value = prevBody;
+      if (typeof prevScroll === 'number') {
+        const nextList = document.getElementById('notes-list');
+        if (nextList) nextList.scrollTop = prevScroll;
+      }
+    };
+
+    const preserveEditRender = (noteId) => {
+      const prevTitle = document.getElementById(`edit-note-title-${noteId}`)?.value;
+      const prevBody = document.getElementById(`edit-note-textarea-${noteId}`)?.value;
+      const prevScroll = document.getElementById('notes-list')?.scrollTop;
+      renderPrivatePane();
+      const nextTitle = document.getElementById(`edit-note-title-${noteId}`);
+      const nextBody = document.getElementById(`edit-note-textarea-${noteId}`);
+      if (nextTitle && typeof prevTitle === 'string') nextTitle.value = prevTitle;
+      if (nextBody && typeof prevBody === 'string') nextBody.value = prevBody;
+      if (typeof prevScroll === 'number') {
+        const nextList = document.getElementById('notes-list');
+        if (nextList) nextList.scrollTop = prevScroll;
+      }
+    };
+
+    document.getElementById('btn-manage-note-tags')?.addEventListener('click', openManageNoteTagsModal);
+
+    const addCustomComposerTag = async () => {
+      const input = document.getElementById('new-custom-tag-input');
+      const cleaned = normalizeNoteTag(input?.value || '');
+      if (!cleaned) return;
+      const existing = state.projectNoteTags.find((t) => t.toLowerCase() === cleaned.toLowerCase());
+      const finalTag = existing || cleaned;
+      if (!existing) {
+        await saveProjectNoteTags(state.activeProject.id, [...state.projectNoteTags, finalTag]);
+      }
+      if (!state.composerTags.some((t) => t.toLowerCase() === finalTag.toLowerCase())) {
+        state.composerTags = [...state.composerTags, finalTag];
+      }
+      preserveComposerRender();
+      toast(existing ? `Selected #${finalTag}` : `Added #${finalTag} to this project`);
+    };
+
+    document.getElementById('btn-add-custom-tag')?.addEventListener('click', addCustomComposerTag);
+    document.getElementById('new-custom-tag-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addCustomComposerTag();
+      }
+    });
+
+    const noteFileInput = document.getElementById('note-file-input');
+    document.getElementById('btn-attach-note')?.addEventListener('click', () => noteFileInput?.click());
+    noteFileInput?.addEventListener('change', (e) => queueFiles(e.target.files, 'note'));
+
+    const onNotePaste = (e) => {
+      const files = Array.from(e.clipboardData?.files || []);
+      if (files.length) {
+        e.preventDefault();
+        queueFiles(files, 'note');
+      }
+    };
+    titleInput?.addEventListener('paste', onNotePaste);
+    noteInput?.addEventListener('paste', onNotePaste);
+
+    const captureBox = document.getElementById('quick-capture-box');
+    if (captureBox) {
+      captureBox.addEventListener('dragover', (e) => {
+        if (e.dataTransfer?.types?.includes('application/x-quokka-messages')) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          captureBox.classList.add('drop-active');
+        }
+      });
+      captureBox.addEventListener('dragleave', (e) => {
+        if (!captureBox.contains(e.relatedTarget)) {
+          captureBox.classList.remove('drop-active');
+        }
+      });
+      captureBox.addEventListener('drop', (e) => {
+        captureBox.classList.remove('drop-active');
+        const raw = e.dataTransfer?.getData('application/x-quokka-messages');
+        if (!raw) return;
+        e.preventDefault();
+        try {
+          const ids = JSON.parse(raw);
+          if (Array.isArray(ids) && ids.length) stageMessagesToNoteComposer(ids);
+        } catch {}
+      });
+    }
+
+    document.getElementById('btn-preview-pending-bundle')?.addEventListener('click', () => {
+      openNoteDigestModal({
+        title: document.getElementById('quick-note-title-input')?.value.trim() || 'Staged Chat Snapshot',
+        projectLabel: state.activeProject?.title || '',
+        bundle: state.pendingNoteBundle,
+      });
+    });
+
+    document.getElementById('btn-clear-pending-bundle')?.addEventListener('click', () => {
+      state.pendingNoteBundle = [];
+      preserveComposerRender();
+    });
+
     const capture = async () => {
+      if (state.uploadingNote) return;
       const title = titleInput?.value.trim() || '';
       const content = noteInput?.value.trim() || '';
-      if (!content && !title) return;
-      const { error } = await sb.from('private_notes').insert({
-        project_id: state.activeProject.id,
-        user_id: state.user.id,
-        title,
-        content,
-        tags: state.composerTags,
-        pinned: false,
-      });
-      if (error) return toast(error.message);
+      const queued = [...state.pendingNoteFiles];
+      const pendingBundle = [...state.pendingNoteBundle];
+      if (!content && !title && !queued.length && !pendingBundle.length) return;
+      state.uploadingNote = true;
+      state.pendingNoteFiles = [];
+      state.pendingNoteBundle = [];
+      const tagsToSave = [...state.composerTags];
       state.composerTags = [];
-      await loadPrivateNotes(state.activeProject.id);
       renderPrivatePane();
-      document.getElementById('quick-note-title-input')?.focus();
+      try {
+        const frozenBundle = pendingBundle.length ? await freezeBundleAttachments(pendingBundle) : [];
+        const insertPayload = {
+          project_id: state.activeProject.id,
+          user_id: state.user.id,
+          title,
+          content,
+          tags: tagsToSave,
+          pinned: false,
+        };
+        if (frozenBundle.length) insertPayload.message_bundle = frozenBundle;
+
+        const { data: inserted, error } = await sb
+          .from('private_notes')
+          .insert(insertPayload)
+          .select('id')
+          .single();
+        if (error) throw error;
+        if (queued.length) {
+          await uploadQueuedAttachments(queued, { noteId: inserted.id });
+        }
+        await loadPrivateNotes(state.activeProject.id);
+      } catch (err) {
+        toast(err.message || 'Could not save private note');
+      } finally {
+        state.uploadingNote = false;
+        renderPrivatePane();
+        document.getElementById('quick-note-title-input')?.focus();
+      }
     };
 
     document.getElementById('btn-capture-note')?.addEventListener('click', capture);
@@ -1327,7 +2941,7 @@
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); capture(); }
     });
 
-    document.querySelectorAll('[data-composer-tag]').forEach((btn) => {
+    pane.querySelectorAll('[data-composer-tag]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tag = btn.getAttribute('data-composer-tag');
         state.composerTags = state.composerTags.includes(tag)
@@ -1337,7 +2951,42 @@
       });
     });
 
-    document.querySelectorAll('[data-note-filter]').forEach((btn) => {
+    pane.querySelectorAll('[data-remove-pending]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-remove-pending');
+        const scope = btn.getAttribute('data-pending-scope');
+        if (scope === 'note-edit') {
+          state.pendingEditNoteFiles = state.pendingEditNoteFiles.filter((a) => a.tempId !== id);
+          if (state.editingNoteId) preserveEditRender(state.editingNoteId);
+        } else {
+          state.pendingNoteFiles = state.pendingNoteFiles.filter((a) => a.tempId !== id);
+          preserveComposerRender();
+        }
+      });
+    });
+
+    pane.querySelectorAll('[data-preview-att]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const att = findAttachmentById(el.getAttribute('data-preview-att'));
+        if (att) openAttachmentPreviewModal(att);
+      });
+    });
+
+    pane.querySelectorAll('[data-open-digest]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-open-digest');
+        const note = state.notes.find((n) => n.id === id);
+        if (note && note.messageBundle?.length) {
+          openNoteDigestModal({
+            title: note.title || 'Saved Chat Snapshot',
+            projectLabel: state.activeProject?.title || '',
+            bundle: note.messageBundle,
+          });
+        }
+      });
+    });
+
+    pane.querySelectorAll('[data-note-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.noteFilterTag = btn.getAttribute('data-note-filter');
         if (state.noteFilterTag === 'all') state.notePinnedOnly = false;
@@ -1358,7 +3007,7 @@
       if (next) { next.focus(); next.setSelectionRange(pos, pos); }
     });
 
-    document.querySelectorAll('[data-pin-note]').forEach((btn) => {
+    pane.querySelectorAll('[data-pin-note]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-pin-note');
         const note = state.notes.find((n) => n.id === id);
@@ -1370,55 +3019,190 @@
       });
     });
 
-    document.querySelectorAll('[data-edit-note]').forEach((btn) => {
+    pane.querySelectorAll('[data-edit-note]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.editingNoteId = btn.getAttribute('data-edit-note');
+        const id = btn.getAttribute('data-edit-note');
+        const note = state.notes.find((n) => n.id === id);
+        state.editingNoteId = id;
+        state.editingNoteTags = [...(note?.tags || [])];
+        state.pendingEditNoteFiles = [];
+        state.removedEditNoteAttIds = [];
         renderPrivatePane();
         document.getElementById(`edit-note-title-${state.editingNoteId}`)?.focus();
       });
     });
 
-    document.querySelectorAll('[data-cancel-edit]').forEach((btn) => {
-      btn.addEventListener('click', () => { state.editingNoteId = null; renderPrivatePane(); });
-    });
-
-    document.querySelectorAll('[data-save-edit]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const id = btn.getAttribute('data-save-edit');
-        const title = document.getElementById(`edit-note-title-${id}`)?.value.trim() || '';
-        const content = document.getElementById(`edit-note-textarea-${id}`)?.value.trim() || '';
-        if (!content && !title) return;
-        const { error } = await sb.from('private_notes').update({ title, content, updated_at: new Date().toISOString() }).eq('id', id);
-        if (error) return toast(error.message);
-        state.editingNoteId = null;
-        await loadPrivateNotes(state.activeProject.id);
-        renderPrivatePane();
-        toast('Private note updated');
+    pane.querySelectorAll('[data-edit-note-tag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tag = btn.getAttribute('data-edit-note-tag');
+        state.editingNoteTags = state.editingNoteTags.includes(tag)
+          ? state.editingNoteTags.filter((t) => t !== tag)
+          : [...state.editingNoteTags, tag];
+        btn.classList.toggle('active');
       });
     });
 
-    document.querySelectorAll('[data-delete-note]').forEach((btn) => {
+    const addCustomEditTag = async () => {
+      const input = document.getElementById('edit-custom-tag-input');
+      const cleaned = normalizeNoteTag(input?.value || '');
+      if (!cleaned || !state.editingNoteId) return;
+      const existing = state.projectNoteTags.find((t) => t.toLowerCase() === cleaned.toLowerCase());
+      const finalTag = existing || cleaned;
+      if (!existing) {
+        await saveProjectNoteTags(state.activeProject.id, [...state.projectNoteTags, finalTag]);
+      }
+      if (!state.editingNoteTags.some((t) => t.toLowerCase() === finalTag.toLowerCase())) {
+        state.editingNoteTags = [...state.editingNoteTags, finalTag];
+      }
+      preserveEditRender(state.editingNoteId);
+    };
+
+    document.getElementById('btn-add-edit-custom-tag')?.addEventListener('click', addCustomEditTag);
+    document.getElementById('edit-custom-tag-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addCustomEditTag();
+      }
+    });
+
+    const editNoteFileInput = document.getElementById('edit-note-file-input');
+    document.getElementById('btn-attach-edit-note')?.addEventListener('click', () => editNoteFileInput?.click());
+    editNoteFileInput?.addEventListener('change', (e) => queueFiles(e.target.files, 'note-edit'));
+
+    pane.querySelectorAll('[data-edit-note-textarea]').forEach((ta) => {
+      ta.addEventListener('paste', (e) => {
+        const files = Array.from(e.clipboardData?.files || []);
+        if (files.length) {
+          e.preventDefault();
+          queueFiles(files, 'note-edit');
+        }
+      });
+    });
+
+    pane.querySelectorAll('[data-remove-edit-att]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const attId = btn.getAttribute('data-remove-edit-att');
+        if (!state.removedEditNoteAttIds.includes(attId)) {
+          state.removedEditNoteAttIds = [...state.removedEditNoteAttIds, attId];
+        }
+        if (state.editingNoteId) preserveEditRender(state.editingNoteId);
+      });
+    });
+
+    pane.querySelectorAll('[data-cancel-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editingNoteId = null;
+        state.editingNoteTags = [];
+        state.pendingEditNoteFiles = [];
+        state.removedEditNoteAttIds = [];
+        renderPrivatePane();
+      });
+    });
+
+    pane.querySelectorAll('[data-save-edit]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (state.uploadingNote) return;
+        const id = btn.getAttribute('data-save-edit');
+        const note = state.notes.find((n) => n.id === id);
+        const title = document.getElementById(`edit-note-title-${id}`)?.value.trim() || '';
+        const content = document.getElementById(`edit-note-textarea-${id}`)?.value.trim() || '';
+        const remainingCount = (note?.attachments || []).filter((a) => !state.removedEditNoteAttIds.includes(a.id)).length;
+        const queued = [...state.pendingEditNoteFiles];
+        if (!content && !title && remainingCount === 0 && !queued.length && !(note?.messageBundle || []).length) {
+          toast('Note cannot be completely empty.');
+          return;
+        }
+        state.uploadingNote = true;
+        const removedIds = [...state.removedEditNoteAttIds];
+        const nextTags = [...state.editingNoteTags];
+        renderPrivatePane();
+        try {
+          const { error } = await sb
+            .from('private_notes')
+            .update({ title, content, tags: nextTags, updated_at: new Date().toISOString() })
+            .eq('id', id);
+          if (error) throw error;
+
+          if (removedIds.length && note) {
+            const toDelete = (note.attachments || []).filter((a) => removedIds.includes(a.id));
+            await sb.from('attachments').delete().in('id', removedIds);
+            const paths = toDelete.map((a) => a.storagePath).filter(Boolean);
+            if (paths.length) {
+              await sb.storage.from('project-attachments').remove(paths).catch(() => {});
+            }
+          }
+          if (queued.length) {
+            await uploadQueuedAttachments(queued, { noteId: id });
+          }
+
+          state.editingNoteId = null;
+          state.editingNoteTags = [];
+          state.pendingEditNoteFiles = [];
+          state.removedEditNoteAttIds = [];
+          await loadPrivateNotes(state.activeProject.id);
+          toast('Private note updated');
+        } catch (err) {
+          toast(err.message || 'Could not update note');
+        } finally {
+          state.uploadingNote = false;
+          renderPrivatePane();
+        }
+      });
+    });
+
+    pane.querySelectorAll('[data-delete-note]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-delete-note');
+        const note = state.notes.find((n) => n.id === id);
         const { error } = await sb.from('private_notes').delete().eq('id', id);
         if (error) return toast(error.message);
+        const paths = collectPrivatePathsFromNote(note);
+        if (paths.length) {
+          sb.storage.from('project-attachments').remove(paths).catch(() => {});
+        }
         state.notes = state.notes.filter((n) => n.id !== id);
         renderPrivatePane();
         toast('Note deleted');
       });
     });
 
-    document.querySelectorAll('[data-promote-note]').forEach((btn) => {
+    pane.querySelectorAll('[data-promote-note]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const note = state.notes.find((n) => n.id === btn.getAttribute('data-promote-note'));
         if (!note) return;
         const text = note.title ? (note.content ? `${note.title}\n${note.content}` : note.title) : note.content;
-        const { error } = await sb.from('messages').insert({
-          project_id: state.activeProject.id,
-          author_id: state.user.id,
-          content: text,
-        });
+        const { data: msg, error } = await sb
+          .from('messages')
+          .insert({
+            project_id: state.activeProject.id,
+            author_id: state.user.id,
+            content: text,
+          })
+          .select('id')
+          .single();
         if (error) return toast(error.message);
+
+        if (note.attachments && note.attachments.length) {
+          for (const att of note.attachments) {
+            try {
+              const safeName = (att.filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
+              const publicPath = `${state.activeProject.id}/${crypto.randomUUID()}_${safeName}`;
+              const { error: cpErr } = await sb.storage.from('project-attachments').copy(att.storagePath, publicPath);
+              if (!cpErr) {
+                await sb.from('attachments').insert({
+                  project_id: state.activeProject.id,
+                  message_id: msg.id,
+                  uploader_id: state.user.id,
+                  filename: att.filename,
+                  mime_type: att.mimeType,
+                  size_bytes: att.sizeBytes,
+                  storage_path: publicPath,
+                });
+              }
+            } catch {}
+          }
+        }
+
         await loadDiscussion(state.activeProject.id);
         renderDiscussionPane();
         scrollMessagesToBottom();
@@ -1431,9 +3215,16 @@
   function queueFiles(fileList, scope) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
-    const target = scope === 'thread' ? state.pendingThreadFiles : state.pendingChatFiles;
+    const target =
+      scope === 'thread'
+        ? state.pendingThreadFiles
+        : scope === 'note'
+          ? state.pendingNoteFiles
+          : scope === 'note-edit'
+            ? state.pendingEditNoteFiles
+            : state.pendingChatFiles;
     for (const file of files) {
-      if (target.length >= 6) { toast('Up to 6 attachments per message.'); break; }
+      if (target.length >= 6) { toast('Up to 6 attachments per item.'); break; }
       if (!ALLOWED_MIMES.has(file.type)) {
         toast(`Unsupported file "${file.name}". Only PNG, JPEG, GIF, WebP, and PDF are allowed.`);
         continue;
@@ -1448,6 +3239,35 @@
         previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : '',
       });
     }
+
+    if (scope === 'note') {
+      const prevTitle = document.getElementById('quick-note-title-input')?.value || '';
+      const prevText = document.getElementById('quick-note-input')?.value || '';
+      renderPrivatePane();
+      const tEl = document.getElementById('quick-note-title-input');
+      const bEl = document.getElementById('quick-note-input');
+      if (tEl) tEl.value = prevTitle;
+      if (bEl) { bEl.value = prevText; bEl.focus(); }
+      return;
+    }
+
+    if (scope === 'note-edit' && state.editingNoteId) {
+      const id = state.editingNoteId;
+      const prevTitle = document.getElementById(`edit-note-title-${id}`)?.value || '';
+      const prevText = document.getElementById(`edit-note-textarea-${id}`)?.value || '';
+      const prevScroll = document.getElementById('notes-list')?.scrollTop;
+      renderPrivatePane();
+      const tEl = document.getElementById(`edit-note-title-${id}`);
+      const bEl = document.getElementById(`edit-note-textarea-${id}`);
+      if (tEl) tEl.value = prevTitle;
+      if (bEl) { bEl.value = prevText; bEl.focus(); }
+      if (typeof prevScroll === 'number') {
+        const nextList = document.getElementById('notes-list');
+        if (nextList) nextList.scrollTop = prevScroll;
+      }
+      return;
+    }
+
     const prevText = scope === 'thread'
       ? document.getElementById('thread-reply-input')?.value || ''
       : document.getElementById('chat-message-input')?.value || '';
@@ -1458,19 +3278,21 @@
     if (restored) { restored.value = prevText; restored.focus(); }
   }
 
-  async function uploadQueuedAttachments(queued, { messageId = null, replyId = null }) {
+  async function uploadQueuedAttachments(queued, { messageId = null, replyId = null, noteId = null }) {
     for (const item of queued) {
       const f = item.file;
       const safeName = (f.name || (f.type === 'application/pdf' ? 'document.pdf' : 'image.png'))
         .replace(/[^a-zA-Z0-9._-]/g, '_')
         .slice(0, 100);
-      const storagePath = `${state.activeProject.id}/${crypto.randomUUID()}_${safeName}`;
+      const storagePath = noteId
+        ? `${state.activeProject.id}/private/${state.user.id}/${crypto.randomUUID()}_${safeName}`
+        : `${state.activeProject.id}/${crypto.randomUUID()}_${safeName}`;
       const { error: upErr } = await sb.storage
         .from('project-attachments')
         .upload(storagePath, f, { contentType: f.type, upsert: false });
       if (upErr) throw upErr;
 
-      const { error: dbErr } = await sb.from('attachments').insert({
+      const row = {
         project_id: state.activeProject.id,
         message_id: messageId,
         reply_id: replyId,
@@ -1479,7 +3301,9 @@
         mime_type: f.type,
         size_bytes: f.size,
         storage_path: storagePath,
-      });
+      };
+      if (noteId) row.note_id = noteId;
+      const { error: dbErr } = await sb.from('attachments').insert(row);
       if (dbErr) throw dbErr;
       if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
     }
@@ -1493,6 +3317,14 @@
         const rHit = (r.attachments || []).find((a) => a.id === attId);
         if (rHit) return rHit;
       }
+    }
+    for (const n of state.notes) {
+      const nHit = (n.attachments || []).find((a) => a.id === attId);
+      if (nHit) return nHit;
+    }
+    for (const n of state.allNotes) {
+      const aHit = (n.attachments || []).find((a) => a.id === attId);
+      if (aHit) return aHit;
     }
     return null;
   }
@@ -1519,14 +3351,367 @@
   }
 
   function bindDiscussionPaneEvents() {
-    document.getElementById('btn-all-threads')?.addEventListener('click', () => {
-      state.showAllThreadsIndex = true;
+    const preserveScrollRender = (listId) => {
+      const prevScroll = document.getElementById(listId)?.scrollTop;
+      renderDiscussionPane();
+      if (typeof prevScroll === 'number') {
+        const nextEl = document.getElementById(listId);
+        if (nextEl) nextEl.scrollTop = prevScroll;
+      }
+    };
+
+    const toggleSelectMessage = (msgId) => {
+      if (!msgId) return;
+      state.selectedMessageIds = state.selectedMessageIds.includes(msgId)
+        ? state.selectedMessageIds.filter((id) => id !== msgId)
+        : [...state.selectedMessageIds, msgId];
+      preserveScrollRender('messages-list');
+    };
+
+    const attachDragPayload = (e, ids) => {
+      if (!ids || !ids.length || !e.dataTransfer) return;
+      e.dataTransfer.setData('application/x-quokka-messages', JSON.stringify(ids));
+      e.dataTransfer.effectAllowed = 'copy';
+      const ghost = document.createElement('div');
+      ghost.textContent = `${ids.length} ${ids.length === 1 ? 'message' : 'messages'} → Private Note`;
+      ghost.style.cssText =
+        'position:fixed;top:-9999px;left:-9999px;padding:7px 13px;border-radius:999px;background:#1F4E46;color:#fff;font-family:Inter,sans-serif;font-size:12.5px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,0.2);';
+      document.body.appendChild(ghost);
+      e.dataTransfer.setDragImage(ghost, 20, 16);
+      setTimeout(() => ghost.remove(), 0);
+    };
+
+    const showMessageContextMenu = (e, msg) => {
+      e.preventDefault();
+      closeContextMenu();
+      const isSelected = state.selectedMessageIds.includes(msg.id);
+      const isOwn = msg.author.id === state.user.id;
+      const stageIds = isSelected && state.selectedMessageIds.length > 1 ? [...state.selectedMessageIds] : [msg.id];
+      const stageLabel =
+        stageIds.length > 1 ? `Add ${stageIds.length} selected to Private Note` : 'Add to Private Note';
+
+      const menu = document.createElement('div');
+      menu.id = 'msg-context-menu';
+      menu.className = 'msg-context-menu';
+      menu.setAttribute('role', 'menu');
+      menu.innerHTML = `
+        <button type="button" class="msg-ctx-item primary" data-ctx-action="select">
+          ${icons.checkSquare} <span>${isSelected ? 'Deselect message' : 'Select message(s)'}</span>
+        </button>
+        <button type="button" class="msg-ctx-item primary" data-ctx-action="stage">
+          ${icons.saveLeft} <span>${esc(stageLabel)}</span>
+        </button>
+        <div class="msg-ctx-divider"></div>
+        <button type="button" class="msg-ctx-item" data-ctx-action="pin">
+          ${icons.pin} <span>${msg.pinned ? 'Unpin message' : 'Pin message'}</span>
+        </button>
+        <button type="button" class="msg-ctx-item" data-ctx-action="thread">
+          ${icons.branch} <span>${msg.thread ? 'Open Thread' : 'Reply in Thread'}</span>
+        </button>
+        ${
+          isOwn
+            ? `<button type="button" class="msg-ctx-item" data-ctx-action="edit">
+                ${icons.edit} <span>Edit message</span>
+              </button>`
+            : ''
+        }
+      `;
+      document.body.appendChild(menu);
+
+      const rect = menu.getBoundingClientRect();
+      const x = Math.min(e.clientX, window.innerWidth - rect.width - 10);
+      const y = Math.min(e.clientY, window.innerHeight - rect.height - 10);
+      menu.style.left = `${Math.max(8, x)}px`;
+      menu.style.top = `${Math.max(8, y)}px`;
+
+      menu.querySelector('[data-ctx-action="select"]')?.addEventListener('click', () => {
+        closeContextMenu();
+        toggleSelectMessage(msg.id);
+      });
+      menu.querySelector('[data-ctx-action="stage"]')?.addEventListener('click', () => {
+        closeContextMenu();
+        stageMessagesToNoteComposer(stageIds);
+      });
+      menu.querySelector('[data-ctx-action="pin"]')?.addEventListener('click', async () => {
+        closeContextMenu();
+        const nextPinned = !msg.pinned;
+        const { error } = await sb.from('messages').update({ pinned: nextPinned }).eq('id', msg.id);
+        if (error) return toast(error.message || 'Could not update pin');
+        await loadDiscussion(state.activeProject.id);
+        preserveScrollRender('messages-list');
+        toast(nextPinned ? 'Message pinned to project' : 'Message unpinned');
+      });
+      menu.querySelector('[data-ctx-action="thread"]')?.addEventListener('click', () => {
+        closeContextMenu();
+        if (msg.thread) openThread(msg.id);
+        else openStartThreadModal(msg);
+      });
+      menu.querySelector('[data-ctx-action="edit"]')?.addEventListener('click', () => {
+        closeContextMenu();
+        state.selectedMessageIds = [];
+        state.editingMessageId = msg.id;
+        state.editingReplyId = null;
+        preserveScrollRender('messages-list');
+        const ta = document.getElementById(`edit-msg-input-${msg.id}`);
+        if (ta) {
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        }
+      });
+    };
+
+    document.getElementById('btn-stage-selected-msgs')?.addEventListener('click', () => {
+      stageMessagesToNoteComposer(state.selectedMessageIds);
+    });
+    document.getElementById('btn-clear-selected-msgs')?.addEventListener('click', () => {
+      state.selectedMessageIds = [];
+      preserveScrollRender('messages-list');
+    });
+    document.getElementById('msg-selection-bar')?.addEventListener('dragstart', (e) => {
+      attachDragPayload(e, state.selectedMessageIds);
+    });
+
+    const msgListEl = document.getElementById('messages-list');
+    msgListEl?.querySelectorAll('.message-row[data-message-id]').forEach((row) => {
+      const msgId = row.getAttribute('data-message-id');
+      row.addEventListener('contextmenu', (e) => {
+        if (state.editingMessageId === msgId) return;
+        const msg = state.messages.find((m) => m.id === msgId);
+        if (msg) showMessageContextMenu(e, msg);
+      });
+      row.addEventListener('click', (e) => {
+        if (!state.selectedMessageIds.length) return;
+        if (e.target.closest('button, a, input, textarea, [data-open-thread]')) return;
+        toggleSelectMessage(msgId);
+      });
+      row.addEventListener('dragstart', (e) => {
+        if (state.editingMessageId === msgId) { e.preventDefault(); return; }
+        closeContextMenu();
+        const ids = state.selectedMessageIds.includes(msgId) ? state.selectedMessageIds : [msgId];
+        attachDragPayload(e, ids);
+      });
+    });
+
+    msgListEl?.querySelectorAll('[data-toggle-select-msg]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleSelectMessage(el.getAttribute('data-toggle-select-msg'));
+      });
+    });
+
+    const openPinned = () => {
+      closeContextMenu();
+      state.showPinnedDrawer = true;
+      state.showAllThreadsIndex = false;
       state.activeThreadMessageId = null;
+      state.editingMessageId = null;
+      state.editingReplyId = null;
+      state.selectedMessageIds = [];
+      renderDiscussionPane();
+    };
+
+    document.getElementById('btn-pinned-messages')?.addEventListener('click', openPinned);
+    document.getElementById('btn-pinned-summary-bar')?.addEventListener('click', openPinned);
+    document.getElementById('btn-close-pinned-drawer')?.addEventListener('click', () => {
+      state.showPinnedDrawer = false;
+      renderDiscussionPane();
+    });
+
+    document.getElementById('btn-all-threads')?.addEventListener('click', () => {
+      closeContextMenu();
+      state.showAllThreadsIndex = true;
+      state.showPinnedDrawer = false;
+      state.activeThreadMessageId = null;
+      state.editingMessageId = null;
+      state.editingReplyId = null;
+      state.selectedMessageIds = [];
       renderDiscussionPane();
     });
     document.getElementById('btn-close-threads-index')?.addEventListener('click', () => {
       state.showAllThreadsIndex = false;
       renderDiscussionPane();
+    });
+
+    document.querySelectorAll('[data-pin-msg]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const msgId = btn.getAttribute('data-pin-msg');
+        const msg = state.messages.find((m) => m.id === msgId);
+        if (!msg) return;
+        const nextPinned = !msg.pinned;
+        const { error } = await sb.from('messages').update({ pinned: nextPinned }).eq('id', msgId);
+        if (error) return toast(error.message || 'Could not update pin');
+        await loadDiscussion(state.activeProject.id);
+        preserveScrollRender('messages-list');
+        toast(nextPinned ? 'Message pinned to project' : 'Message unpinned');
+      });
+    });
+
+    document.querySelectorAll('[data-jump-msg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const msgId = btn.getAttribute('data-jump-msg');
+        state.showPinnedDrawer = false;
+        state.showAllThreadsIndex = false;
+        state.activeThreadMessageId = null;
+        renderDiscussionPane();
+        const target = document.querySelector(`[data-message-id="${CSS.escape(msgId)}"]`);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          target.classList.remove('msg-jump-flash');
+          void target.offsetWidth;
+          target.classList.add('msg-jump-flash');
+          setTimeout(() => target.classList.remove('msg-jump-flash'), 1900);
+        }
+      });
+    });
+
+    const saveMessageEdit = async (msgId) => {
+      const msg = state.messages.find((m) => m.id === msgId);
+      const input = document.getElementById(`edit-msg-input-${msgId}`);
+      if (!msg || !input) return;
+      const nextContent = input.value.trim();
+      if (!nextContent && (!msg.attachments || !msg.attachments.length)) {
+        toast('Message cannot be empty.');
+        input.focus();
+        return;
+      }
+      if (nextContent === (msg.content || '').trim()) {
+        state.editingMessageId = null;
+        preserveScrollRender('messages-list');
+        return;
+      }
+      const { error } = await sb
+        .from('messages')
+        .update({ content: nextContent, edited_at: new Date().toISOString() })
+        .eq('id', msgId)
+        .eq('author_id', state.user.id);
+      if (error) return toast(error.message || 'Could not save edit');
+      state.editingMessageId = null;
+      await loadDiscussion(state.activeProject.id);
+      preserveScrollRender('messages-list');
+      toast('Message updated');
+    };
+
+    document.querySelectorAll('[data-edit-msg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const msgId = btn.getAttribute('data-edit-msg');
+        state.editingMessageId = msgId;
+        state.editingReplyId = null;
+        preserveScrollRender('messages-list');
+        const ta = document.getElementById(`edit-msg-input-${msgId}`);
+        if (ta) {
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-cancel-edit-msg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editingMessageId = null;
+        preserveScrollRender('messages-list');
+      });
+    });
+
+    document.querySelectorAll('[data-save-edit-msg]').forEach((btn) => {
+      btn.addEventListener('click', () => saveMessageEdit(btn.getAttribute('data-save-edit-msg')));
+    });
+
+    document.querySelectorAll('[data-edit-msg-textarea]').forEach((ta) => {
+      ta.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          state.editingMessageId = null;
+          preserveScrollRender('messages-list');
+        } else if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          saveMessageEdit(ta.getAttribute('data-edit-msg-textarea'));
+        }
+      });
+    });
+
+    const saveReplyEdit = async (replyId) => {
+      const rep = state.activeThreadReplies.find((r) => r.id === replyId);
+      const input = document.getElementById(`edit-reply-input-${replyId}`);
+      if (!rep || !input) return;
+      const nextContent = input.value.trim();
+      if (!nextContent && (!rep.attachments || !rep.attachments.length)) {
+        toast('Reply cannot be empty.');
+        input.focus();
+        return;
+      }
+      if (nextContent === (rep.content || '').trim()) {
+        state.editingReplyId = null;
+        preserveScrollRender('thread-replies-list');
+        return;
+      }
+      const { error } = await sb
+        .from('thread_replies')
+        .update({ content: nextContent, edited_at: new Date().toISOString() })
+        .eq('id', replyId)
+        .eq('author_id', state.user.id);
+      if (error) return toast(error.message || 'Could not save reply edit');
+      state.editingReplyId = null;
+      await loadDiscussion(state.activeProject.id);
+      preserveScrollRender('thread-replies-list');
+      toast('Reply updated');
+    };
+
+    document.querySelectorAll('[data-edit-reply]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const replyId = btn.getAttribute('data-edit-reply');
+        state.editingReplyId = replyId;
+        state.editingMessageId = null;
+        preserveScrollRender('thread-replies-list');
+        const ta = document.getElementById(`edit-reply-input-${replyId}`);
+        if (ta) {
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-cancel-edit-reply]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editingReplyId = null;
+        preserveScrollRender('thread-replies-list');
+      });
+    });
+
+    document.querySelectorAll('[data-save-edit-reply]').forEach((btn) => {
+      btn.addEventListener('click', () => saveReplyEdit(btn.getAttribute('data-save-edit-reply')));
+    });
+
+    document.querySelectorAll('[data-edit-reply-textarea]').forEach((ta) => {
+      ta.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          state.editingReplyId = null;
+          preserveScrollRender('thread-replies-list');
+        } else if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          saveReplyEdit(ta.getAttribute('data-edit-reply-textarea'));
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-save-reply-to-notes]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const rep = state.activeThreadReplies.find((r) => r.id === btn.getAttribute('data-save-reply-to-notes'));
+        if (!rep) return;
+        const attSummary = (rep.attachments || []).map((a) => `[Attachment: ${a.filename}]`).join('\n');
+        const content = [rep.content, attSummary].filter(Boolean).join('\n');
+        const { error } = await sb.from('private_notes').insert({
+          project_id: state.activeProject.id,
+          user_id: state.user.id,
+          title: `Thread reply from ${rep.author.name} (${rep.author.userCode})`,
+          content,
+          tags: ['idea'],
+        });
+        if (error) return toast(error.message);
+        await loadPrivateNotes(state.activeProject.id);
+        renderPrivatePane();
+        toast('Saved to your Private Quick Notes');
+      });
     });
 
     const chatFileInput = document.getElementById('chat-file-input');
@@ -1537,7 +3722,8 @@
     document.getElementById('btn-attach-thread')?.addEventListener('click', () => threadFileInput?.click());
     threadFileInput?.addEventListener('change', (e) => queueFiles(e.target.files, 'thread'));
 
-    document.querySelectorAll('[data-remove-pending]').forEach((btn) => {
+    const discussionPane = document.getElementById('pane-discussion');
+    discussionPane?.querySelectorAll('[data-remove-pending]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-remove-pending');
         const scope = btn.getAttribute('data-pending-scope');
@@ -1547,7 +3733,7 @@
       });
     });
 
-    document.querySelectorAll('[data-preview-att]').forEach((el) => {
+    discussionPane?.querySelectorAll('[data-preview-att]').forEach((el) => {
       el.addEventListener('click', () => {
         const att = findAttachmentById(el.getAttribute('data-preview-att'));
         if (att) openAttachmentPreviewModal(att);
@@ -1610,7 +3796,7 @@
           });
         }
         await loadDiscussion(state.activeProject.id);
-        renderDiscussionPane();
+        preserveScrollRender('messages-list');
       });
     });
 
@@ -1630,22 +3816,9 @@
     });
 
     document.querySelectorAll('[data-save-to-notes]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const msg = state.messages.find((m) => m.id === btn.getAttribute('data-save-to-notes'));
-        if (!msg) return;
-        const attSummary = (msg.attachments || []).map((a) => `[Attachment: ${a.filename}]`).join('\n');
-        const content = [msg.content, attSummary].filter(Boolean).join('\n');
-        const { error } = await sb.from('private_notes').insert({
-          project_id: state.activeProject.id,
-          user_id: state.user.id,
-          title: `Note from ${msg.author.name} (${msg.author.userCode})`,
-          content,
-          tags: ['idea'],
-        });
-        if (error) return toast(error.message);
-        await loadPrivateNotes(state.activeProject.id);
-        renderPrivatePane();
-        toast('Saved to your Private Quick Notes');
+      btn.addEventListener('click', () => {
+        const msgId = btn.getAttribute('data-save-to-notes');
+        if (msgId) stageMessagesToNoteComposer([msgId]);
       });
     });
 
@@ -1653,6 +3826,7 @@
       state.activeThreadMessageId = null;
       state.activeThreadReplies = [];
       state.pendingThreadFiles = [];
+      state.editingReplyId = null;
       renderDiscussionPane();
     });
 
@@ -1708,6 +3882,9 @@
 
   function openThread(messageId) {
     state.showAllThreadsIndex = false;
+    state.showPinnedDrawer = false;
+    state.editingMessageId = null;
+    state.editingReplyId = null;
     state.activeThreadMessageId = messageId;
     const parent = state.messages.find((m) => m.id === messageId);
     state.activeThreadReplies = parent ? parent.replies : [];
@@ -1779,8 +3956,60 @@
   function openEditProjectModal() {
     const p = state.activeProject;
     const isOwner = p.ownerId === state.user.id;
+    const owner = (p.members || []).find((m) => m.id === p.ownerId) || {
+      id: p.ownerId,
+      userCode: '',
+      name: 'Project Owner',
+      avatarColor: '#1F4E46',
+    };
+
+    if (!isOwner) {
+      showModal(`
+        <div class="modal-card" role="dialog" aria-modal="true" aria-label="Project README">
+          <div class="modal-header">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <h3>Project README</h3>
+              <span class="id-badge">Read-only</span>
+            </div>
+            <button type="button" class="btn btn-icon" data-close-modal>${icons.close}</button>
+          </div>
+          <div class="modal-body">
+            <div class="project-readme-meta">
+              <span class="tag-chip shared">${esc(p.tag)}</span>
+              <div class="project-card-owner">
+                ${avatarHtml(owner, 20)}
+                <span>Owner:</span>
+                <span class="project-card-owner-name">${esc(owner.name)}</span>
+                ${owner.userCode ? `<span class="project-card-owner-id">· ${esc(owner.userCode)}</span>` : ''}
+              </div>
+            </div>
+            <h2 class="project-readme-title">${esc(p.title)}</h2>
+            <div class="project-readme-box">
+              <div class="project-readme-label">Abstract / Description</div>
+              ${
+                p.description
+                  ? `<div class="project-readme-desc">${esc(p.description)}</div>`
+                  : `<div class="project-readme-empty">No description added by the project owner yet.</div>`
+              }
+            </div>
+          </div>
+          <div class="modal-footer" style="justify-content:space-between;">
+            <button type="button" id="btn-readme-leave-project" class="btn btn-danger btn-sm">Leave Project</button>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span style="font-size:11.5px;color:var(--ink-muted);">Read-only</span>
+              <button type="button" class="btn btn-primary btn-sm" data-close-modal>Close</button>
+            </div>
+          </div>
+        </div>
+      `);
+      document.getElementById('btn-readme-leave-project')?.addEventListener('click', () => {
+        openLeaveProjectConfirmModal(p, { fromWorkspace: true });
+      });
+      return;
+    }
+
     showModal(`
-      <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="Edit project details">
         <div class="modal-header">
           <h3>Project Details</h3>
           <button type="button" class="btn btn-icon" data-close-modal>${icons.close}</button>
@@ -1801,7 +4030,7 @@
             </div>
           </div>
           <div class="modal-footer" style="justify-content:space-between;">
-            ${isOwner ? `<button type="button" id="btn-delete-project" class="btn btn-danger btn-sm">Delete Project</button>` : '<span></span>'}
+            <button type="button" id="btn-delete-project" class="btn btn-danger btn-sm">Delete Project</button>
             <div style="display:flex;gap:8px;">
               <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
               <button type="submit" class="btn btn-primary">Save</button>
@@ -1818,19 +4047,16 @@
       const { error } = await sb
         .from('projects')
         .update({ title, tag, description, updated_at: new Date().toISOString() })
-        .eq('id', p.id);
+        .eq('id', p.id)
+        .eq('owner_id', state.user.id);
       if (error) return toast(error.message);
       await loadProjectDetails(p.id);
       closeModal();
       renderWorkspaceHeader();
       toast('Project updated');
     });
-    document.getElementById('btn-delete-project')?.addEventListener('click', async () => {
-      const { error } = await sb.from('projects').delete().eq('id', p.id);
-      if (error) return toast(error.message);
-      closeModal();
-      toast('Project deleted');
-      await closeProject();
+    document.getElementById('btn-delete-project')?.addEventListener('click', () => {
+      openDeleteProjectsConfirmModal([p], { fromWorkspace: true });
     });
   }
 
@@ -1884,7 +4110,8 @@
               </div>
             </div>
           </div>
-          <div class="modal-footer">
+          <div class="modal-footer" style="${isOwner ? '' : 'justify-content:space-between;'}">
+            ${!isOwner ? `<button type="button" id="btn-members-leave-project" class="btn btn-danger btn-sm">Leave Project</button>` : ''}
             <button type="button" class="btn btn-secondary" data-close-modal>Done</button>
           </div>
         </div>
@@ -1943,20 +4170,22 @@
       document.getElementById('btn-add-member-submit')?.addEventListener('click', submitAdd);
       input?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitAdd(); } });
 
+      document.getElementById('btn-members-leave-project')?.addEventListener('click', () => {
+        openLeaveProjectConfirmModal(state.activeProject, { fromWorkspace: true });
+      });
+
       document.querySelectorAll('[data-remove-member]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const targetUuid = btn.getAttribute('data-remove-member');
+          if (targetUuid === state.user.id) {
+            openLeaveProjectConfirmModal(state.activeProject, { fromWorkspace: true });
+            return;
+          }
           const { error } = await sb
             .from('project_members')
             .delete()
             .match({ project_id: state.activeProject.id, user_id: targetUuid });
           if (error) return toast(error.message);
-          if (targetUuid === state.user.id) {
-            closeModal();
-            toast('Left project');
-            await closeProject();
-            return;
-          }
           await loadProjectDetails(state.activeProject.id);
           renderWorkspaceHeader();
           renderDiscussionPane();
@@ -2071,16 +4300,36 @@
 
   async function handleLogout() {
     unsubscribeRealtime();
+    closeContextMenu();
     await sb.auth.signOut();
     state.user = null;
     state.activeProject = null;
+    state.landingView = 'projects';
     state.projects = [];
+    state.allNotes = [];
+    state.selectedMessageIds = [];
+    state.pendingNoteBundle = [];
     state.authMode = 'login';
     state.authError = '';
     state.authNotice = '';
     render();
   }
 
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#msg-context-menu')) closeContextMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (document.getElementById('msg-context-menu')) {
+        closeContextMenu();
+        return;
+      }
+      if (state.activeProject && state.selectedMessageIds.length) {
+        state.selectedMessageIds = [];
+        renderDiscussionPane();
+      }
+    }
+  });
+
   init();
 })();
-

@@ -23,6 +23,7 @@ create table if not exists public.projects (
   description text not null default '',
   tag text not null default 'Research',
   owner_id uuid not null references public.profiles(id) on delete cascade,
+  archived boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -36,17 +37,28 @@ create table if not exists public.project_members (
   primary key (project_id, user_id)
 );
 
--- 4. PRIVATE NOTES (随手记 — strictly isolated per user per project via RLS)
+-- 4. PRIVATE NOTES (随手记 — strictly isolated per user; retained even if user leaves or project is deleted)
 create table if not exists public.private_notes (
   id uuid primary key default gen_random_uuid(),
-  project_id uuid not null references public.projects(id) on delete cascade,
+  project_id uuid references public.projects(id) on delete set null,
+  project_title text not null default '',
   user_id uuid not null references public.profiles(id) on delete cascade,
   title text not null default '',
   content text not null default '',
   tags text[] not null default '{}',
+  message_bundle jsonb not null default '[]'::jsonb,
   pinned boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
+);
+
+-- 4b. PRIVATE NOTE SETTINGS (per-user, per-project custom #tags)
+create table if not exists public.private_note_settings (
+  project_id uuid not null references public.projects(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  custom_tags text[] not null default array['idea', 'citation', 'method', 'question', 'todo'],
+  updated_at timestamptz not null default now(),
+  primary key (project_id, user_id)
 );
 
 -- 5. PUBLIC DISCUSSION MESSAGES (each can spawn a Discord-style thread)
@@ -56,6 +68,8 @@ create table if not exists public.messages (
   author_id uuid not null references public.profiles(id) on delete cascade,
   content text not null default '',
   thread_title text,
+  pinned boolean not null default false,
+  edited_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -66,6 +80,7 @@ create table if not exists public.thread_replies (
   project_id uuid not null references public.projects(id) on delete cascade,
   author_id uuid not null references public.profiles(id) on delete cascade,
   content text not null default '',
+  edited_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -79,11 +94,13 @@ create table if not exists public.message_reactions (
 );
 
 -- 8. ATTACHMENTS (Images & PDFs stored in Supabase Storage bucket 'project-attachments')
+-- Discussion attachments cascade-delete via message_id/reply_id; private note attachments survive project deletion!
 create table if not exists public.attachments (
   id uuid primary key default gen_random_uuid(),
-  project_id uuid not null references public.projects(id) on delete cascade,
+  project_id uuid references public.projects(id) on delete set null,
   message_id uuid references public.messages(id) on delete cascade,
   reply_id uuid references public.thread_replies(id) on delete cascade,
+  note_id uuid references public.private_notes(id) on delete cascade,
   uploader_id uuid not null references public.profiles(id) on delete cascade,
   filename text not null,
   mime_type text not null,
@@ -100,6 +117,7 @@ create index if not exists idx_messages_proj on public.messages (project_id, cre
 create index if not exists idx_thread_replies_msg on public.thread_replies (message_id, created_at);
 create index if not exists idx_attachments_msg on public.attachments (message_id);
 create index if not exists idx_attachments_reply on public.attachments (reply_id);
+create index if not exists idx_attachments_note on public.attachments (note_id);
 
 -- ============================================================================
 -- HELPER FUNCTIONS & TRIGGERS
@@ -192,6 +210,70 @@ create trigger on_project_created
   after insert on public.projects
   for each row execute function public.handle_new_project();
 
+-- Only the project owner may change project title, category (tag), or description
+create or replace function public.enforce_project_owner_metadata()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null and old.owner_id <> auth.uid() then
+    if new.title is distinct from old.title
+       or new.tag is distinct from old.tag
+       or new.description is distinct from old.description then
+      raise exception 'Only the project owner can edit project title, category, or description.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_project_metadata_update on public.projects;
+create trigger on_project_metadata_update
+  before update on public.projects
+  for each row execute function public.enforce_project_owner_metadata();
+
+-- Keep private_notes.project_title populated so notes keep their project label if left or deleted
+create or replace function public.snapshot_note_project_title()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.project_id is not null and coalesce(trim(new.project_title), '') = '' then
+    select title into new.project_title from public.projects where id = new.project_id;
+    new.project_title := coalesce(new.project_title, '');
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_private_note_snapshot_title on public.private_notes;
+create trigger on_private_note_snapshot_title
+  before insert on public.private_notes
+  for each row execute function public.snapshot_note_project_title();
+
+create or replace function public.sync_note_project_titles()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.title is distinct from old.title then
+    update public.private_notes set project_title = new.title where project_id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_project_title_sync_notes on public.projects;
+create trigger on_project_title_sync_notes
+  after update of title on public.projects
+  for each row execute function public.sync_note_project_titles();
+
 -- SECURITY DEFINER membership helper (prevents recursive RLS evaluation)
 create or replace function public.is_project_member(p_project_id uuid)
 returns boolean
@@ -206,7 +288,7 @@ as $$
   );
 $$;
 
--- Safe UUID check helper for Storage object paths (<project_id>/<file>)
+-- Safe UUID check helper for Storage object paths (<project_id>/<file> or <project_id>/private/<user_id>/<file>)
 create or replace function public.storage_path_is_member(p_name text)
 returns boolean
 language plpgsql
@@ -217,6 +299,9 @@ as $$
 declare
   first_segment text;
 begin
+  if split_part(p_name, '/', 2) = 'private' then
+    return split_part(p_name, '/', 3) = auth.uid()::text;
+  end if;
   first_segment := split_part(p_name, '/', 1);
   if first_segment !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     return false;
@@ -343,21 +428,59 @@ alter table public.thread_replies enable row level security;
 alter table public.message_reactions enable row level security;
 alter table public.attachments enable row level security;
 
+create or replace function public.shares_project_with(p_other_user_id uuid)
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.project_members pm_me
+    join public.project_members pm_other on pm_other.project_id = pm_me.project_id
+    where pm_me.user_id = auth.uid()
+      and pm_other.user_id = p_other_user_id
+  );
+$$;
+
+create or replace function public.ensure_my_profile()
+returns public.profiles
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  u auth.users%rowtype;
+  p public.profiles%rowtype;
+  colors text[] := array['#1F4E46','#2B4C7E','#8C4A27','#6B4258','#3F5E3B','#7A542E','#3B4F63','#6E3B3B'];
+begin
+  if auth.uid() is null then raise exception 'Not authenticated.'; end if;
+  select * into p from public.profiles where id = auth.uid();
+  if p.id is not null then return p; end if;
+
+  select * into u from auth.users where id = auth.uid();
+  insert into public.profiles (id, user_code, name, affiliation, avatar_color)
+  values (
+    u.id,
+    public.generate_unique_user_code(),
+    coalesce(nullif(trim(coalesce(u.raw_user_meta_data->>'name', '')), ''), split_part(coalesce(u.email, 'Researcher'), '@', 1)),
+    trim(coalesce(u.raw_user_meta_data->>'affiliation', '')),
+    colors[1 + (abs(hashtext(u.id::text)) % array_length(colors, 1))]
+  )
+  on conflict (id) do nothing;
+
+  select * into p from public.profiles where id = auth.uid();
+  return p;
+end;
+$$;
+
 -- PROFILES: signed-in users can read their own profile and profiles of collaborators they share a project with
 -- (exact User ID lookup for inviting new collaborators is handled via lookup_profile_by_code RPC)
 drop policy if exists "profiles_select_authenticated" on public.profiles;
 create policy "profiles_select_authenticated" on public.profiles
   for select to authenticated
-  using (
-    id = auth.uid()
-    or exists (
-      select 1
-      from public.project_members pm_me
-      join public.project_members pm_other on pm_other.project_id = pm_me.project_id
-      where pm_me.user_id = auth.uid()
-        and pm_other.user_id = public.profiles.id
-    )
-  );
+  using (id = auth.uid() or public.shares_project_with(id));
 
 drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own" on public.profiles
@@ -405,9 +528,28 @@ create policy "members_delete" on public.project_members
     )
   );
 
--- PRIVATE NOTES (随手记): STRICTLY private to auth.uid()!
+-- PRIVATE NOTES (随手记): STRICTLY private to auth.uid(); retained even if user leaves or project is deleted!
 drop policy if exists "private_notes_own_all" on public.private_notes;
-create policy "private_notes_own_all" on public.private_notes
+drop policy if exists "private_notes_select_own" on public.private_notes;
+create policy "private_notes_select_own" on public.private_notes
+  for select to authenticated using (user_id = auth.uid());
+
+drop policy if exists "private_notes_insert_own" on public.private_notes;
+create policy "private_notes_insert_own" on public.private_notes
+  for insert to authenticated
+  with check (user_id = auth.uid() and (project_id is null or public.is_project_member(project_id)));
+
+drop policy if exists "private_notes_update_own" on public.private_notes;
+create policy "private_notes_update_own" on public.private_notes
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "private_notes_delete_own" on public.private_notes;
+create policy "private_notes_delete_own" on public.private_notes
+  for delete to authenticated using (user_id = auth.uid());
+
+alter table public.private_note_settings enable row level security;
+drop policy if exists "private_note_settings_own_all" on public.private_note_settings;
+create policy "private_note_settings_own_all" on public.private_note_settings
   for all to authenticated
   using (user_id = auth.uid() and public.is_project_member(project_id))
   with check (user_id = auth.uid() and public.is_project_member(project_id));
@@ -438,6 +580,12 @@ create policy "replies_insert_member" on public.thread_replies
   for insert to authenticated
   with check (author_id = auth.uid() and public.is_project_member(project_id));
 
+drop policy if exists "replies_update_own" on public.thread_replies;
+create policy "replies_update_own" on public.thread_replies
+  for update to authenticated
+  using (author_id = auth.uid() and public.is_project_member(project_id))
+  with check (author_id = auth.uid() and public.is_project_member(project_id));
+
 -- MESSAGE REACTIONS: members can view all and toggle their own
 drop policy if exists "reactions_select_member" on public.message_reactions;
 create policy "reactions_select_member" on public.message_reactions
@@ -453,15 +601,30 @@ create policy "reactions_delete_own" on public.message_reactions
   for delete to authenticated
   using (user_id = auth.uid() and public.is_project_member(project_id));
 
--- ATTACHMENTS: metadata visible & insertable by project members
+-- ATTACHMENTS: discussion attachments shared by project members; private note attachments strictly private & retained by uploader
 drop policy if exists "attachments_select_member" on public.attachments;
 create policy "attachments_select_member" on public.attachments
-  for select to authenticated using (public.is_project_member(project_id));
+  for select to authenticated
+  using (
+    (note_id is not null and uploader_id = auth.uid())
+    or (note_id is null and project_id is not null and public.is_project_member(project_id))
+  );
 
 drop policy if exists "attachments_insert_member" on public.attachments;
 create policy "attachments_insert_member" on public.attachments
   for insert to authenticated
-  with check (uploader_id = auth.uid() and public.is_project_member(project_id));
+  with check (
+    uploader_id = auth.uid()
+    and (
+      (note_id is not null and (project_id is null or public.is_project_member(project_id)))
+      or (note_id is null and project_id is not null and public.is_project_member(project_id))
+    )
+  );
+
+drop policy if exists "attachments_delete_own" on public.attachments;
+create policy "attachments_delete_own" on public.attachments
+  for delete to authenticated
+  using (uploader_id = auth.uid() and note_id is not null);
 
 -- ============================================================================
 -- SUPABASE STORAGE BUCKET (Images & PDFs, 10 MB per file, private per project)
@@ -496,6 +659,15 @@ create policy "storage_attachments_insert" on storage.objects
     and public.storage_path_is_member(name)
   );
 
+drop policy if exists "storage_attachments_delete" on storage.objects;
+create policy "storage_attachments_delete" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'project-attachments'
+    and split_part(name, '/', 2) = 'private'
+    and public.storage_path_is_member(name)
+  );
+
 -- ============================================================================
 -- REALTIME SUBSCRIPTIONS
 -- ============================================================================
@@ -508,3 +680,8 @@ begin
   begin alter publication supabase_realtime add table public.attachments; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.project_members; exception when duplicate_object then null; end;
 end $$;
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
+notify pgrst, 'reload schema';
