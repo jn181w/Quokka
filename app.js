@@ -583,27 +583,8 @@
           </div>
           <div class="auth-hero">
             <h1>Where private research notes meet focused lab discussions.</h1>
-            <p>
-              Organize academic work by project — never by scattered chat rooms.
-              Jot titled private notes on the left (随手记), and collaborate with
-              Discord-style threads, pictures, and PDFs on the right.
-            </p>
-            <div class="pillars">
-              <div class="pillar">
-                <span class="pillar-num">01</span>
-                <div><h3>Unique Researcher ID</h3><p>Every account receives a clean ID (e.g. <code>AC-4821</code>) so colleagues can add you to any project in seconds.</p></div>
-              </div>
-              <div class="pillar">
-                <span class="pillar-num">02</span>
-                <div><h3>Database-Enforced Private Notes</h3><p>Your 随手记 scratchpad inside each project is locked to your account at the database level.</p></div>
-              </div>
-              <div class="pillar">
-                <span class="pillar-num">03</span>
-                <div><h3>Live Threads, Images &amp; PDFs</h3><p>Real-time project discussions with Discord-style threads and 10 MB image/PDF attachments.</p></div>
-              </div>
-            </div>
           </div>
-          <div style="font-size:12px;color:var(--ink-muted);">Invite-only academic workspace · Powered by GitHub Pages + Supabase</div>
+          <div style="font-size:12px;color:var(--ink-muted);">Invite-only academic workspace</div>
         </section>
 
         <section class="auth-panel-wrap">
@@ -2102,3 +2083,4 @@
 
   init();
 })();
+
