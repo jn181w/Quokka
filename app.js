@@ -38,10 +38,12 @@
     composerTags: [],
     editingNoteId: null,
     editingNoteTags: [],
+    editingNoteBundles: [],
     pendingNoteFiles: [], // { tempId, file, previewUrl }
     pendingEditNoteFiles: [],
     removedEditNoteAttIds: [],
-    pendingNoteBundle: [], // staged chat message snapshots for Concentration View
+    pendingNoteBundles: [], // array of { id, label, messages: [...] }
+    noteCaptureError: '',
     uploadingNote: false,
     messages: [],
     selectedMessageIds: [],
@@ -82,6 +84,7 @@
     trash: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
     shareRight: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`,
     saveLeft: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>`,
+    link: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
     checkSquare: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
     grip: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/></svg>`,
     close: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
@@ -404,7 +407,7 @@
       title: n.title || '',
       content: n.content || '',
       tags: n.tags || [],
-      messageBundle: Array.isArray(n.message_bundle) ? n.message_bundle : [],
+      messageBundles: normalizeNoteBundles(n.message_bundle),
       pinned: Boolean(n.pinned),
       attachments: attsByNote.get(n.id) || [],
       createdAt: n.created_at,
@@ -565,10 +568,12 @@
       state.pendingNoteFiles = [];
       state.pendingEditNoteFiles = [];
       state.removedEditNoteAttIds = [];
-      state.pendingNoteBundle = [];
+      state.pendingNoteBundles = [];
+      state.noteCaptureError = '';
       state.composerTags = [];
       state.editingNoteId = null;
       state.editingNoteTags = [];
+      state.editingNoteBundles = [];
       state.noteFilterTag = 'all';
       state.notePinnedOnly = false;
       state.noteSearch = '';
@@ -626,7 +631,7 @@
           title: n.title || '',
           content: n.content || '',
           tags: n.tags || [],
-          messageBundle: Array.isArray(n.message_bundle) ? n.message_bundle : [],
+          messageBundles: normalizeNoteBundles(n.message_bundle),
           pinned: Boolean(n.pinned),
           attachments: attsByNote.get(n.id) || [],
           createdAt: n.created_at,
@@ -665,9 +670,11 @@
     state.pendingNoteFiles = [];
     state.pendingEditNoteFiles = [];
     state.removedEditNoteAttIds = [];
-    state.pendingNoteBundle = [];
+    state.pendingNoteBundles = [];
+    state.noteCaptureError = '';
     state.editingNoteId = null;
     state.editingNoteTags = [];
+    state.editingNoteBundles = [];
     await loadProjects();
     if (state.landingView === 'all-notes') {
       await loadAllNotes();
@@ -730,6 +737,25 @@
     bindWorkspaceEvents();
   }
 
+  const BRAND_LOGO_SRC = '/Quokka/quokka-logo.svg';
+
+  function renderBrandMark(size = 32) {
+    return `
+      <div class="brand-mark">
+        <span class="brand-logo-wrap" style="width:${size}px;height:${size}px;">
+          <img
+            src="${BRAND_LOGO_SRC}"
+            alt="Quokka logo"
+            class="brand-logo-img"
+            onerror="if(!this.dataset.triedRel){this.dataset.triedRel='1';this.src='./quokka-logo.svg';}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';}"
+          />
+          <span class="brand-icon" style="display:none;width:${size}px;height:${size}px;">${icons.book}</span>
+        </span>
+        <span>Quokka</span>
+      </div>
+    `;
+  }
+
   // =========================================================================
   // SETUP VIEW (when config.js hasn't been filled in yet)
   // =========================================================================
@@ -737,10 +763,7 @@
     return `
       <div class="auth-shell">
         <section class="auth-editorial">
-          <div class="brand-mark">
-            <span class="brand-icon">${icons.book}</span>
-            <span>Quokka</span>
-          </div>
+          ${renderBrandMark(36)}
           <div class="auth-hero">
             <h1>Connect your free Supabase backend.</h1>
             <p>
@@ -807,10 +830,7 @@
     return `
       <div class="auth-shell">
         <section class="auth-editorial">
-          <div class="brand-mark">
-            <span class="brand-icon">${icons.book}</span>
-            <span>Quokka</span>
-          </div>
+          ${renderBrandMark(36)}
           <div class="auth-hero">
             <h1>Where private research notes meet focused lab discussions.</h1>
           </div>
@@ -900,10 +920,7 @@
     return `
       <header class="topbar">
         <div class="topbar-left">
-          <div class="brand-mark">
-            <span class="brand-icon">${icons.book}</span>
-            <span>Quokka</span>
-          </div>
+          ${renderBrandMark(32)}
           <nav class="topbar-nav" aria-label="Main navigation">
             <button type="button" id="btn-nav-projects" class="topbar-nav-btn ${state.landingView === 'projects' ? 'active' : ''}">
               <span>Projects</span>
@@ -1238,8 +1255,12 @@
         !(n.projectLabel || '').toLowerCase().includes(q) &&
         !(n.tags || []).some((t) => t.toLowerCase().includes(q)) &&
         !(n.attachments || []).some((a) => (a.filename || '').toLowerCase().includes(q)) &&
-        !(n.messageBundle || []).some(
-          (m) => (m.content || '').toLowerCase().includes(q) || (m.author?.name || '').toLowerCase().includes(q)
+        !(n.messageBundles || []).some(
+          (b) =>
+            (b.label || '').toLowerCase().includes(q) ||
+            (b.messages || []).some(
+              (m) => (m.content || '').toLowerCase().includes(q) || (m.author?.name || '').toLowerCase().includes(q)
+            )
         )
       ) {
         return false;
@@ -1248,39 +1269,104 @@
     });
   }
 
-  function renderNoteDigestCard(noteId, bundle, scope) {
-    if (!bundle || !bundle.length) return '';
-    const uniqueAuthors = [];
-    const seenAuthors = new Set();
-    for (const m of bundle) {
-      const a = m.author || { name: 'Member', avatarColor: '#2B4C7E' };
-      const k = a.id || a.name;
-      if (!seenAuthors.has(k)) {
-        seenAuthors.add(k);
-        uniqueAuthors.push(a);
+  function makeConversationLabel(messages, threadTitle = '') {
+    const list = messages || [];
+    const n = list.length;
+    if (!n) return 'Saved chat';
+    if (threadTitle) {
+      const cleanTitle = threadTitle.replace(/[\[\]|]/g, '').trim().slice(0, 34);
+      return `Thread: ${cleanTitle} (${n} ${n === 1 ? 'msg' : 'msgs'})`;
+    }
+    const first = list[0];
+    const firstAuthor = (first.author?.name || 'Member').replace(/[\[\]|]/g, '').trim();
+    const rawSnippet = (first.content || '').replace(/\s+/g, ' ').replace(/[\[\]|]/g, '').trim();
+    const snippet = rawSnippet
+      ? rawSnippet.length > 26
+        ? `${rawSnippet.slice(0, 26)}…`
+        : rawSnippet
+      : first.attachments?.length
+        ? first.attachments[0].filename
+        : 'message';
+    if (n === 1) {
+      return `${firstAuthor}: "${snippet}"`;
+    }
+    const others = new Set(list.map((m) => m.author?.id || m.author?.name).filter(Boolean)).size - 1;
+    const who = others > 0 ? `${firstAuthor} +${others}` : firstAuthor;
+    return `${who} (${n} msgs) — ${snippet}`;
+  }
+
+  function normalizeNoteBundles(raw) {
+    if (!Array.isArray(raw) || raw.length === 0) return [];
+    // Multi-conversation format: [{ id, label, messages: [...] }, ...]
+    if (raw[0] && Array.isArray(raw[0].messages)) {
+      return raw
+        .filter((b) => b && Array.isArray(b.messages) && b.messages.length > 0)
+        .map((b, idx) => ({
+          id: b.id || `c_${idx + 1}`,
+          label: b.label || makeConversationLabel(b.messages),
+          messages: b.messages,
+        }));
+    }
+    // Legacy flat single-conversation format from v8: [{ id, content, author }, ...]
+    return [
+      {
+        id: 'c_legacy',
+        label: makeConversationLabel(raw),
+        messages: raw,
+      },
+    ];
+  }
+
+  function renderNoteContentWithLinks(content, bundles, noteId, scope) {
+    const list = bundles || [];
+    const byId = new Map(list.map((b) => [b.id, b]));
+    const linkedIds = new Set();
+    const text = String(content || '');
+
+    const makeLinkHtml = (conv, labelOverride) => {
+      const label = labelOverride || conv.label || makeConversationLabel(conv.messages);
+      const count = (conv.messages || []).length;
+      return `<a href="#" class="note-chat-link" data-open-conv-note="${esc(noteId)}" data-open-conv-id="${esc(conv.id)}" data-open-conv-scope="${esc(scope)}" title="Click to open saved conversation (${count} ${count === 1 ? 'message' : 'messages'})">${icons.link}<span>${esc(label)}</span></a>`;
+    };
+
+    let contentHtml = '';
+    if (text) {
+      const tokenRe = /\[\[chat:([^|\]]+)(?:\|([^\]]*))?\]\]/g;
+      let lastIdx = 0;
+      let match;
+      while ((match = tokenRe.exec(text)) !== null) {
+        if (match.index > lastIdx) {
+          contentHtml += esc(text.slice(lastIdx, match.index));
+        }
+        const convId = match[1].trim();
+        const customLabel = (match[2] || '').trim();
+        const conv = byId.get(convId);
+        if (conv) {
+          linkedIds.add(conv.id);
+          contentHtml += makeLinkHtml(conv, customLabel);
+        } else {
+          contentHtml += esc(customLabel || match[0]);
+        }
+        lastIdx = tokenRe.lastIndex;
+      }
+      if (lastIdx < text.length) {
+        contentHtml += esc(text.slice(lastIdx));
       }
     }
-    const first = bundle[0];
-    const firstText = (first.content || '').replace(/\s+/g, ' ').trim() || (first.attachments?.length ? `[${first.attachments[0].filename}]` : '(message)');
-    const extraCount = bundle.length - 1;
-    const previewLine = `${first.author?.name || 'Member'}: ${firstText}${extraCount > 0 ? ` · +${extraCount} more` : ''}`;
+
+    const unlinked = list.filter((b) => !linkedIds.has(b.id));
+    const extraLinksHtml = unlinked.length
+      ? `<div class="note-extra-links">${unlinked.map((b) => makeLinkHtml(b)).join('')}</div>`
+      : '';
+
     return `
-      <button type="button" class="note-digest-card" data-open-digest="${esc(noteId)}" data-digest-scope="${esc(scope)}" title="Click to view all ${bundle.length} saved messages">
-        <div class="note-digest-top">
-          <span class="note-digest-title">
-            <span class="avatar-stack">${uniqueAuthors.slice(0, 3).map((a) => avatarHtml(a, 18)).join('')}</span>
-            <span>Concentration View · ${bundle.length} ${bundle.length === 1 ? 'message' : 'messages'}</span>
-          </span>
-          <span class="note-digest-cta">Open →</span>
-        </div>
-        <div class="note-digest-preview">${esc(previewLine)}</div>
-      </button>
+      ${contentHtml ? `<div class="note-content">${contentHtml}</div>` : ''}
+      ${extraLinksHtml}
     `;
   }
 
   async function openNoteDigestModal({ title, projectLabel, bundle }) {
     if (!bundle || !bundle.length) return;
-    // Hydrate any saved attachment storagePaths on the fly so images & PDFs work even after leaving/deleting the project
     const rawAtts = [];
     for (const m of bundle) {
       for (const a of m.attachments || []) {
@@ -1313,15 +1399,15 @@
     };
 
     showModal(`
-      <div class="modal-card digest-modal" role="dialog" aria-modal="true" aria-label="Saved chat messages">
+      <div class="modal-card digest-modal" role="dialog" aria-modal="true" aria-label="Saved conversation">
         <div class="modal-header">
           <div style="min-width:0;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <h3>${esc(title || 'Saved Chat Snapshot')}</h3>
+              <h3 style="font-size:18px;">${esc(title || 'Saved Conversation')}</h3>
               <span class="id-badge">${bundle.length} ${bundle.length === 1 ? 'message' : 'messages'}</span>
             </div>
-            <div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">
-              Concentration View${projectLabel ? ` · from “${esc(projectLabel)}”` : ''} · Retained privately in your notes
+            <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">
+              Saved conversation${projectLabel ? ` · from “${esc(projectLabel)}”` : ''}
             </div>
           </div>
           <button type="button" class="btn btn-icon" data-close-modal>${icons.close}</button>
@@ -1331,14 +1417,14 @@
             .map(
               (m) => `
             <div class="digest-msg-item">
-              ${avatarHtml(m.author || { name: 'Member', avatarColor: '#2B4C7E' }, 32)}
+              ${avatarHtml(m.author || { name: 'Member', avatarColor: '#2B4C7E' }, 30)}
               <div class="message-body">
                 <div class="message-meta">
                   <span class="message-author">${esc(m.author?.name || 'Member')}</span>
                   ${m.author?.userCode ? `<span class="message-author-id">${esc(m.author.userCode)}</span>` : ''}
                   <span class="message-time" title="${esc(formatFullDate(m.createdAt))}">${esc(formatFullDate(m.createdAt) || timeAgo(m.createdAt))}</span>
                 </div>
-                ${m.content ? `<div class="message-text">${esc(m.content)}${renderEditedTagHtml(m.editedAt)}</div>` : ''}
+                ${m.content ? `<div class="message-text" style="font-size:13.5px;">${esc(m.content)}${renderEditedTagHtml(m.editedAt)}</div>` : ''}
                 ${renderBundleAtts(m.attachments)}
               </div>
             </div>
@@ -1347,7 +1433,7 @@
             .join('')}
         </div>
         <div class="modal-footer" style="justify-content:space-between;">
-          <span style="font-size:12px;color:var(--ink-muted);">Frozen snapshot — kept even if you leave or the project is deleted.</span>
+          <span style="font-size:11.5px;color:var(--ink-muted);">Retained privately — stays in All Notes even if left or deleted.</span>
           <button type="button" class="btn btn-primary btn-sm" data-close-modal>Close</button>
         </div>
       </div>
@@ -1361,52 +1447,82 @@
     });
   }
 
-  function buildMessageSnapshots(msgIds) {
-    const idSet = new Set(msgIds || []);
-    return state.messages
-      .filter((m) => idSet.has(m.id))
-      .map((m) => ({
-        id: m.id,
-        content: m.content || '',
-        createdAt: m.createdAt,
-        editedAt: m.editedAt || null,
-        author: {
-          id: m.author.id,
-          name: m.author.name,
-          userCode: m.author.userCode || '',
-          avatarColor: m.author.avatarColor || '#1F4E46',
-        },
-        attachments: (m.attachments || []).map((a) => ({
-          id: a.id,
-          filename: a.filename,
-          mimeType: a.mimeType,
-          sizeBytes: a.sizeBytes || 0,
-          storagePath: a.storagePath || '',
-        })),
-      }));
+  function openConversationByRef(noteId, convId, scope) {
+    let conv = null;
+    let projectLabel = state.activeProject?.title || '';
+    if (scope === 'pending') {
+      conv = state.pendingNoteBundles.find((b) => b.id === convId);
+    } else if (scope === 'edit') {
+      conv = state.editingNoteBundles.find((b) => b.id === convId);
+    } else if (scope === 'all-notes') {
+      const note = state.allNotes.find((n) => n.id === noteId);
+      projectLabel = note?.projectLabel || '';
+      conv = (note?.messageBundles || []).find((b) => b.id === convId);
+    } else {
+      const note = state.notes.find((n) => n.id === noteId);
+      conv = (note?.messageBundles || []).find((b) => b.id === convId);
+    }
+    if (conv && conv.messages?.length) {
+      openNoteDigestModal({
+        title: conv.label || 'Saved Conversation',
+        projectLabel,
+        bundle: conv.messages,
+      });
+    }
   }
 
-  async function freezeBundleAttachments(bundle) {
-    if (!bundle || !bundle.length || !state.activeProject) return [];
+  function snapshotRawMessage(m) {
+    return {
+      id: m.id,
+      content: m.content || '',
+      createdAt: m.createdAt,
+      editedAt: m.editedAt || null,
+      author: {
+        id: m.author.id,
+        name: m.author.name,
+        userCode: m.author.userCode || '',
+        avatarColor: m.author.avatarColor || '#1F4E46',
+      },
+      attachments: (m.attachments || []).map((a) => ({
+        id: a.id,
+        filename: a.filename,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes || 0,
+        storagePath: a.storagePath || '',
+      })),
+    };
+  }
+
+  function buildMessageSnapshots(msgIds) {
+    const idSet = new Set(msgIds || []);
+    return state.messages.filter((m) => idSet.has(m.id)).map(snapshotRawMessage);
+  }
+
+  async function freezeBundlesAttachments(bundles) {
+    if (!bundles || !bundles.length || !state.activeProject) return [];
     const privatePrefix = `${state.activeProject.id}/private/${state.user.id}/`;
-    const frozen = [];
-    for (const m of bundle) {
-      const nextAtts = [];
-      for (const a of m.attachments || []) {
-        let finalPath = a.storagePath || '';
-        if (finalPath && !finalPath.startsWith(privatePrefix)) {
-          try {
-            const safeName = (a.filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
-            const privatePath = `${privatePrefix}${crypto.randomUUID()}_${safeName}`;
-            const { error: cpErr } = await sb.storage.from('project-attachments').copy(finalPath, privatePath);
-            if (!cpErr) finalPath = privatePath;
-          } catch {}
+    const out = [];
+    for (const b of bundles) {
+      const nextMsgs = [];
+      for (const m of b.messages || []) {
+        const nextAtts = [];
+        for (const a of m.attachments || []) {
+          let finalPath = a.storagePath || '';
+          if (finalPath && !finalPath.startsWith(privatePrefix)) {
+            try {
+              const safeName = (a.filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
+              const privatePath = `${privatePrefix}${crypto.randomUUID()}_${safeName}`;
+              const { error: cpErr } = await sb.storage.from('project-attachments').copy(finalPath, privatePath);
+              if (!cpErr) finalPath = privatePath;
+            } catch {}
+          }
+          nextAtts.push({ ...a, storagePath: finalPath });
         }
-        nextAtts.push({ ...a, storagePath: finalPath });
+        nextMsgs.push({ ...m, attachments: nextAtts });
       }
-      frozen.push({ ...m, attachments: nextAtts });
+      out.push({ id: b.id, label: b.label, messages: nextMsgs });
     }
-    return frozen;
+    return out;
   }
 
   function collectPrivatePathsFromNote(note) {
@@ -1414,25 +1530,76 @@
     for (const a of note?.attachments || []) {
       if (a.storagePath && a.storagePath.includes(`/private/${state.user.id}/`)) paths.push(a.storagePath);
     }
-    for (const m of note?.messageBundle || []) {
-      for (const a of m.attachments || []) {
-        if (a.storagePath && a.storagePath.includes(`/private/${state.user.id}/`)) paths.push(a.storagePath);
+    for (const b of note?.messageBundles || []) {
+      for (const m of b.messages || []) {
+        for (const a of m.attachments || []) {
+          if (a.storagePath && a.storagePath.includes(`/private/${state.user.id}/`)) paths.push(a.storagePath);
+        }
       }
     }
     return paths;
   }
 
-  function stageMessagesToNoteComposer(msgIds) {
-    const snapshots = buildMessageSnapshots(msgIds);
-    if (!snapshots.length) return;
-    const prevTitle = document.getElementById('quick-note-title-input')?.value || '';
-    const prevBody = document.getElementById('quick-note-input')?.value || '';
-    const mergedMap = new Map();
-    for (const m of state.pendingNoteBundle) mergedMap.set(m.id, m);
-    for (const m of snapshots) mergedMap.set(m.id, m);
-    state.pendingNoteBundle = Array.from(mergedMap.values()).sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-    );
+  function insertTokenAtCursor(text, token, startPos, endPos) {
+    const str = String(text || '');
+    const s = typeof startPos === 'number' ? startPos : str.length;
+    const e = typeof endPos === 'number' ? endPos : s;
+    const before = str.slice(0, s);
+    const after = str.slice(e);
+    const needLeadSpace = before.length > 0 && !/[\s\n]$/.test(before);
+    const needTrailSpace = after.length > 0 && !/^[\s\n]/.test(after);
+    const inserted = `${needLeadSpace ? ' ' : ''}${token}${needTrailSpace ? ' ' : ''}`;
+    return {
+      value: before + inserted + after,
+      caret: before.length + inserted.length,
+    };
+  }
+
+  function stageConversationToNote(snapshots, { threadTitle = '' } = {}) {
+    if (!snapshots || !snapshots.length) return;
+    const conv = {
+      id: `c_${Math.random().toString(36).slice(2, 8)}`,
+      label: makeConversationLabel(snapshots, threadTitle),
+      messages: snapshots,
+    };
+    const token = `[[chat:${conv.id}|${conv.label}]]`;
+
+    // If the user is currently editing an existing note, append the hyperlink directly into that note!
+    if (state.editingNoteId) {
+      const editId = state.editingNoteId;
+      const tEl = document.getElementById(`edit-note-title-${editId}`);
+      const bEl = document.getElementById(`edit-note-textarea-${editId}`);
+      const prevTitle = tEl?.value || '';
+      const prevBody = bEl?.value || '';
+      const inserted = insertTokenAtCursor(prevBody, token, bEl?.selectionStart, bEl?.selectionEnd);
+      state.editingNoteBundles = [...state.editingNoteBundles, conv];
+      state.selectedMessageIds = [];
+      if (state.layoutMode === 'discussion') {
+        state.layoutMode = 'split';
+        render();
+      } else {
+        renderPrivatePane();
+        renderDiscussionPane();
+      }
+      const nextT = document.getElementById(`edit-note-title-${editId}`);
+      const nextB = document.getElementById(`edit-note-textarea-${editId}`);
+      if (nextT) nextT.value = prevTitle;
+      if (nextB) {
+        nextB.value = inserted.value;
+        nextB.focus();
+        nextB.setSelectionRange(inserted.caret, inserted.caret);
+      }
+      toast(`Inserted link (${snapshots.length} ${snapshots.length === 1 ? 'msg' : 'msgs'}) into note editor`);
+      return;
+    }
+
+    const tEl = document.getElementById('quick-note-title-input');
+    const bEl = document.getElementById('quick-note-input');
+    const prevTitle = tEl?.value || '';
+    const prevBody = bEl?.value || '';
+    const inserted = insertTokenAtCursor(prevBody, token, bEl?.selectionStart, bEl?.selectionEnd);
+    state.pendingNoteBundles = [...state.pendingNoteBundles, conv];
+    state.noteCaptureError = '';
     state.selectedMessageIds = [];
     if (state.layoutMode === 'discussion') {
       state.layoutMode = 'split';
@@ -1441,14 +1608,22 @@
       renderPrivatePane();
       renderDiscussionPane();
     }
-    const tEl = document.getElementById('quick-note-title-input');
-    const bEl = document.getElementById('quick-note-input');
-    if (tEl) tEl.value = prevTitle;
-    if (bEl) bEl.value = prevBody;
-    tEl?.focus();
+    const nextT = document.getElementById('quick-note-title-input');
+    const nextB = document.getElementById('quick-note-input');
+    if (nextT) nextT.value = prevTitle;
+    if (nextB) {
+      nextB.value = inserted.value;
+      nextB.focus();
+      nextB.setSelectionRange(inserted.caret, inserted.caret);
+    }
     toast(
-      `Staged ${snapshots.length === 1 ? '1 message' : `${snapshots.length} messages`} into Create Private Note`
+      `Inserted conversation link (${snapshots.length} ${snapshots.length === 1 ? 'msg' : 'msgs'}) — add more or click Capture Note`
     );
+  }
+
+  function stageMessagesToNoteComposer(msgIds) {
+    const snapshots = buildMessageSnapshots(msgIds);
+    stageConversationToNote(snapshots);
   }
 
   function closeContextMenu() {
@@ -1498,8 +1673,7 @@
         `
             : `
           ${n.title ? `<h3 class="note-title">${esc(n.title)}</h3>` : ''}
-          ${n.content ? `<div class="note-content">${esc(n.content)}</div>` : ''}
-          ${renderNoteDigestCard(n.id, n.messageBundle, 'all-notes')}
+          ${renderNoteContentWithLinks(n.content, n.messageBundles, n.id, 'all-notes')}
           ${renderAttachmentsHtml(n.attachments)}
           ${n.tags && n.tags.length ? `<div class="note-card-tags">${n.tags.map((t) => `<button type="button" class="note-tag note-tag-clickable" data-all-note-tag="${esc(t)}" title="Filter by #${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
         `
@@ -1682,17 +1856,14 @@
       });
     });
 
-    document.querySelectorAll('[data-open-digest]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-open-digest');
-        const note = state.allNotes.find((n) => n.id === id);
-        if (note && note.messageBundle?.length) {
-          openNoteDigestModal({
-            title: note.title || 'Saved Chat Snapshot',
-            projectLabel: note.projectLabel,
-            bundle: note.messageBundle,
-          });
-        }
+    document.querySelectorAll('[data-open-conv-id]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        openConversationByRef(
+          link.getAttribute('data-open-conv-note'),
+          link.getAttribute('data-open-conv-id'),
+          link.getAttribute('data-open-conv-scope') || 'all-notes'
+        );
       });
     });
 
@@ -1732,7 +1903,7 @@
         const note = state.allNotes.find((n) => n.id === id);
         const title = document.getElementById(`all-edit-title-${id}`)?.value.trim() || '';
         const content = document.getElementById(`all-edit-body-${id}`)?.value.trim() || '';
-        if (!title && !content && !(note?.attachments || []).length && !(note?.messageBundle || []).length) {
+        if (!title && !content && !(note?.attachments || []).length && !(note?.messageBundles || []).length) {
           toast('Note cannot be completely empty.');
           return;
         }
@@ -1916,7 +2087,7 @@
     const isOwner = p.ownerId === state.user.id;
     return `
       <div class="topbar-left">
-        <button type="button" id="btn-back-projects" class="btn btn-ghost btn-sm">${icons.back} <span>Projects</span></button>
+        <button type="button" id="btn-back-projects" class="btn btn-ghost btn-sm">${icons.back} <img src="${BRAND_LOGO_SRC}" alt="" class="brand-logo-mini" onerror="if(!this.dataset.triedRel){this.dataset.triedRel='1';this.src='./quokka-logo.svg';}else{this.style.display='none';}" /> <span>Projects</span></button>
         <div class="workspace-title-group">
           <h1 id="workspace-project-title" class="workspace-project-title" title="${isOwner ? 'Click to edit project details' : 'Click to view project README'}">${esc(p.title)}</h1>
           <span class="tag-chip">${esc(p.tag)}</span>
@@ -1965,8 +2136,12 @@
         !(n.content || '').toLowerCase().includes(q) &&
         !(n.tags || []).some((t) => t.toLowerCase().includes(q)) &&
         !(n.attachments || []).some((a) => (a.filename || '').toLowerCase().includes(q)) &&
-        !(n.messageBundle || []).some(
-          (m) => (m.content || '').toLowerCase().includes(q) || (m.author?.name || '').toLowerCase().includes(q)
+        !(n.messageBundles || []).some(
+          (b) =>
+            (b.label || '').toLowerCase().includes(q) ||
+            (b.messages || []).some(
+              (m) => (m.content || '').toLowerCase().includes(q) || (m.author?.name || '').toLowerCase().includes(q)
+            )
         )
       ) {
         return false;
@@ -1989,11 +2164,31 @@
     return out;
   }
 
+  function renderStagedConvChipsHtml(bundles, scope) {
+    if (!bundles || !bundles.length) return '';
+    return `
+      <div class="pending-conv-list">
+        ${bundles
+          .map(
+            (b) => `
+          <span class="pending-conv-chip">
+            <button type="button" class="pending-conv-open" data-open-conv-note="" data-open-conv-id="${esc(b.id)}" data-open-conv-scope="${esc(scope)}" title="Click to preview saved conversation (${(b.messages || []).length} messages)">
+              ${icons.link}
+              <span>${esc(b.label)}</span>
+            </button>
+            <button type="button" class="btn btn-icon" style="width:18px;height:18px;" data-remove-conv-id="${esc(b.id)}" data-remove-conv-scope="${esc(scope)}" title="Remove conversation link">${icons.close}</button>
+          </span>
+        `
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
   function renderPrivatePaneInner() {
     const filtered = getFilteredNotes();
     const composerPalette = getUniqueTags([...state.projectNoteTags, ...state.composerTags]);
     const usedTags = getUniqueTags(state.notes.flatMap((n) => n.tags || []));
-    const pendingBundleCount = state.pendingNoteBundle.length;
     return `
       <div class="pane-header">
         <div class="pane-header-title">
@@ -2011,25 +2206,16 @@
       <div class="quick-capture">
         <div id="quick-capture-box" class="quick-capture-box">
           <input id="quick-note-title-input" class="quick-note-title-input" placeholder="Note title (optional)…" />
-          <textarea id="quick-note-input" placeholder="Capture a thought, paste a screenshot, or drag selected chat messages here… (⌘/Ctrl + Enter)"></textarea>
+          <textarea id="quick-note-input" placeholder="Write a note, paste a screenshot, or drag/link chat messages here… (⌘/Ctrl + Enter)"></textarea>
           ${
-            pendingBundleCount
-              ? `
-            <div class="pending-digest-chip">
-              <div class="pending-digest-left">
-                <span>${icons.thread}</span>
-                <span class="pending-digest-text">
-                  <strong>Concentration View</strong> · ${pendingBundleCount} ${pendingBundleCount === 1 ? 'chat message' : 'chat messages'} attached
-                </span>
-              </div>
-              <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
-                <button type="button" id="btn-preview-pending-bundle" class="btn btn-ghost btn-sm" style="padding:3px 7px;">Preview</button>
-                <button type="button" id="btn-clear-pending-bundle" class="btn btn-icon" style="width:22px;height:22px;" title="Remove staged chat messages">${icons.close}</button>
-              </div>
-            </div>
-          `
+            state.noteCaptureError
+              ? `<div class="quick-capture-error">
+                  <span>${esc(state.noteCaptureError)}</span>
+                  <button type="button" id="btn-dismiss-capture-err" class="btn btn-icon" style="width:20px;height:20px;color:var(--accent-danger);">${icons.close}</button>
+                </div>`
               : ''
           }
+          ${renderStagedConvChipsHtml(state.pendingNoteBundles, 'pending')}
           ${state.pendingNoteFiles.length ? `<div class="quick-capture-pending">${renderPendingFilesHtml(state.pendingNoteFiles, 'note')}</div>` : ''}
           <div class="quick-capture-footer">
             <div class="tag-selector">
@@ -2064,7 +2250,7 @@
         ${
           filtered.length === 0
             ? `<div style="text-align:center;padding:40px 16px;color:var(--ink-muted);font-size:13px;">
-                ${state.notes.length === 0 ? 'Your private scratchpad for this project is empty.<br/>Jot rough thoughts, attach private images &amp; PDFs, or right-click &amp; drag chat messages here.' : 'No notes match your current filter.'}
+                ${state.notes.length === 0 ? 'Your private scratchpad for this project is empty.<br/>Jot thoughts, attach private images &amp; PDFs, or drag/link chat conversations above.' : 'No notes match your current filter.'}
                </div>`
             : filtered.map(renderNoteCard).join('')
         }
@@ -2097,6 +2283,7 @@
           <div class="note-edit-area">
             <input id="edit-note-title-${esc(n.id)}" class="input" placeholder="Note title (optional)…" value="${esc(n.title || '')}" style="font-weight:600;" />
             <textarea id="edit-note-textarea-${esc(n.id)}" class="textarea" data-edit-note-textarea="${esc(n.id)}">${esc(n.content)}</textarea>
+            ${renderStagedConvChipsHtml(state.editingNoteBundles, 'edit')}
             <div class="tag-selector">
               ${editTagPalette.map((t) => `<button type="button" class="tag-toggle ${state.editingNoteTags.includes(t) ? 'active' : ''}" data-edit-note-tag="${esc(t)}">#${esc(t)}</button>`).join('')}
               <span class="custom-tag-inline" title="Add a new #tag to this project">
@@ -2141,8 +2328,7 @@
         `
             : `
           ${n.title ? `<h3 class="note-title">${esc(n.title)}</h3>` : ''}
-          ${n.content ? `<div class="note-content">${esc(n.content)}</div>` : ''}
-          ${renderNoteDigestCard(n.id, n.messageBundle, 'workspace')}
+          ${renderNoteContentWithLinks(n.content, n.messageBundles, n.id, 'workspace')}
           ${renderAttachmentsHtml(n.attachments)}
           ${n.tags && n.tags.length ? `<div class="note-card-tags">${n.tags.map((t) => `<button type="button" class="note-tag note-tag-clickable" data-note-filter="${esc(t)}" title="Filter by #${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
         `
@@ -2265,7 +2451,7 @@
         </span>
         <div class="msg-selection-actions">
           <button type="button" id="btn-stage-selected-msgs" class="btn btn-primary btn-sm" style="padding:4px 9px;font-size:12px;">
-            ${icons.saveLeft} <span>Add to Note</span>
+            ${icons.link} <span>Link to Note</span>
           </button>
           <button type="button" id="btn-clear-selected-msgs" class="btn btn-secondary btn-sm" style="padding:4px 9px;font-size:12px;">
             Clear
@@ -2416,11 +2602,11 @@
                   </button>`
                 : ''
             }
-            <button type="button" class="hover-action-btn" data-toggle-select-msg="${esc(m.id)}" title="Select messages to drag into Private Note (or right-click)" aria-label="Select message">
+            <button type="button" class="hover-action-btn" data-toggle-select-msg="${esc(m.id)}" title="Select multiple messages to drag or link into a Private Note (or right-click)" aria-label="Select message">
               ${icons.checkSquare}
             </button>
-            <button type="button" class="hover-action-btn" data-save-to-notes="${esc(m.id)}" title="Stage into Create Private Note as Concentration View" aria-label="Save to Private Notes">
-              ${icons.saveLeft}
+            <button type="button" class="hover-action-btn" data-save-to-notes="${esc(m.id)}" title="Insert hyperlink to this message into your Private Note" aria-label="Link to Private Note">
+              ${icons.link}
             </button>
           </div>
         `
@@ -2439,7 +2625,10 @@
             <span style="color:var(--accent-thread);display:flex;">${icons.branch}</span>
             <h3 class="thread-drawer-title" title="${esc(title)}">${esc(title)}</h3>
           </div>
-          <button type="button" id="btn-rename-thread" class="btn btn-ghost btn-sm">${icons.edit} Rename</button>
+          <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
+            <button type="button" id="btn-link-entire-thread" class="btn btn-secondary btn-sm" title="Insert a hyperlink to this entire thread into your Private Note">${icons.link} Link Thread</button>
+            <button type="button" id="btn-rename-thread" class="btn btn-ghost btn-sm">${icons.edit} Rename</button>
+          </div>
         </div>
 
         <div class="thread-starter-box">
@@ -2510,8 +2699,8 @@
                             </button>`
                           : ''
                       }
-                      <button type="button" class="hover-action-btn" data-save-reply-to-notes="${esc(r.id)}" title="Copy reply to your Private Quick Notes">
-                        ${icons.saveLeft} <span>Save Note</span>
+                      <button type="button" class="hover-action-btn" data-save-reply-to-notes="${esc(r.id)}" title="Insert hyperlink to this reply into your Private Note">
+                        ${icons.link} <span>Link to Note</span>
                       </button>
                     </div>
                   `
@@ -2875,34 +3064,63 @@
       });
     }
 
-    document.getElementById('btn-preview-pending-bundle')?.addEventListener('click', () => {
-      openNoteDigestModal({
-        title: document.getElementById('quick-note-title-input')?.value.trim() || 'Staged Chat Snapshot',
-        projectLabel: state.activeProject?.title || '',
-        bundle: state.pendingNoteBundle,
-      });
+    document.getElementById('btn-dismiss-capture-err')?.addEventListener('click', () => {
+      state.noteCaptureError = '';
+      preserveComposerRender();
     });
 
-    document.getElementById('btn-clear-pending-bundle')?.addEventListener('click', () => {
-      state.pendingNoteBundle = [];
-      preserveComposerRender();
+    const removeTokenFromText = (text, convId) => {
+      const escaped = convId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return String(text || '')
+        .replace(new RegExp(`\\s*\\[\\[chat:${escaped}(?:\\|[^\\]]*)?\\]\\]`, 'g'), '')
+        .trim();
+    };
+
+    pane.querySelectorAll('[data-remove-conv-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const convId = btn.getAttribute('data-remove-conv-id');
+        const scope = btn.getAttribute('data-remove-conv-scope');
+        if (scope === 'edit' && state.editingNoteId) {
+          const editId = state.editingNoteId;
+          const bEl = document.getElementById(`edit-note-textarea-${editId}`);
+          if (bEl) bEl.value = removeTokenFromText(bEl.value, convId);
+          state.editingNoteBundles = state.editingNoteBundles.filter((b) => b.id !== convId);
+          preserveEditRender(editId);
+        } else {
+          const bEl = document.getElementById('quick-note-input');
+          if (bEl) bEl.value = removeTokenFromText(bEl.value, convId);
+          state.pendingNoteBundles = state.pendingNoteBundles.filter((b) => b.id !== convId);
+          preserveComposerRender();
+        }
+      });
     });
 
     const capture = async () => {
       if (state.uploadingNote) return;
-      const title = titleInput?.value.trim() || '';
-      const content = noteInput?.value.trim() || '';
+      const curTitleEl = document.getElementById('quick-note-title-input');
+      const curNoteEl = document.getElementById('quick-note-input');
+      const captureBtn = document.getElementById('btn-capture-note');
+      const title = curTitleEl?.value.trim() || '';
+      const content = curNoteEl?.value.trim() || '';
       const queued = [...state.pendingNoteFiles];
-      const pendingBundle = [...state.pendingNoteBundle];
-      if (!content && !title && !queued.length && !pendingBundle.length) return;
-      state.uploadingNote = true;
-      state.pendingNoteFiles = [];
-      state.pendingNoteBundle = [];
+      const pendingBundles = [...state.pendingNoteBundles];
       const tagsToSave = [...state.composerTags];
-      state.composerTags = [];
-      renderPrivatePane();
+
+      if (!content && !title && !queued.length && !pendingBundles.length) {
+        toast('Write a note, attach a file, or link a conversation first.');
+        curNoteEl?.focus();
+        return;
+      }
+
+      state.uploadingNote = true;
+      state.noteCaptureError = '';
+      if (captureBtn) {
+        captureBtn.disabled = true;
+        captureBtn.innerHTML = `${icons.plus} Saving…`;
+      }
+
       try {
-        const frozenBundle = pendingBundle.length ? await freezeBundleAttachments(pendingBundle) : [];
+        const frozenBundles = pendingBundles.length ? await freezeBundlesAttachments(pendingBundles) : [];
         const insertPayload = {
           project_id: state.activeProject.id,
           user_id: state.user.id,
@@ -2911,7 +3129,7 @@
           tags: tagsToSave,
           pinned: false,
         };
-        if (frozenBundle.length) insertPayload.message_bundle = frozenBundle;
+        if (frozenBundles.length) insertPayload.message_bundle = frozenBundles;
 
         const { data: inserted, error } = await sb
           .from('private_notes')
@@ -2919,16 +3137,29 @@
           .select('id')
           .single();
         if (error) throw error;
+
         if (queued.length) {
           await uploadQueuedAttachments(queued, { noteId: inserted.id });
         }
+
+        // Only clear composer state AFTER save succeeds!
+        state.pendingNoteFiles = [];
+        state.pendingNoteBundles = [];
+        state.composerTags = [];
+        state.noteCaptureError = '';
         await loadPrivateNotes(state.activeProject.id);
-      } catch (err) {
-        toast(err.message || 'Could not save private note');
-      } finally {
         state.uploadingNote = false;
         renderPrivatePane();
         document.getElementById('quick-note-title-input')?.focus();
+        toast('Private note saved');
+      } catch (err) {
+        state.uploadingNote = false;
+        const msg = err?.message || 'Could not save private note.';
+        state.noteCaptureError = msg.includes('message_bundle')
+          ? 'Please run the 2-line message_bundle SQL migration in Supabase SQL Editor, then click Capture Note again.'
+          : msg;
+        toast(state.noteCaptureError);
+        preserveComposerRender();
       }
     };
 
@@ -2972,17 +3203,14 @@
       });
     });
 
-    pane.querySelectorAll('[data-open-digest]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-open-digest');
-        const note = state.notes.find((n) => n.id === id);
-        if (note && note.messageBundle?.length) {
-          openNoteDigestModal({
-            title: note.title || 'Saved Chat Snapshot',
-            projectLabel: state.activeProject?.title || '',
-            bundle: note.messageBundle,
-          });
-        }
+    pane.querySelectorAll('[data-open-conv-id]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        openConversationByRef(
+          link.getAttribute('data-open-conv-note'),
+          link.getAttribute('data-open-conv-id'),
+          link.getAttribute('data-open-conv-scope') || 'workspace'
+        );
       });
     });
 
@@ -3025,6 +3253,7 @@
         const note = state.notes.find((n) => n.id === id);
         state.editingNoteId = id;
         state.editingNoteTags = [...(note?.tags || [])];
+        state.editingNoteBundles = [...(note?.messageBundles || [])];
         state.pendingEditNoteFiles = [];
         state.removedEditNoteAttIds = [];
         renderPrivatePane();
@@ -3093,6 +3322,7 @@
       btn.addEventListener('click', () => {
         state.editingNoteId = null;
         state.editingNoteTags = [];
+        state.editingNoteBundles = [];
         state.pendingEditNoteFiles = [];
         state.removedEditNoteAttIds = [];
         renderPrivatePane();
@@ -3108,19 +3338,23 @@
         const content = document.getElementById(`edit-note-textarea-${id}`)?.value.trim() || '';
         const remainingCount = (note?.attachments || []).filter((a) => !state.removedEditNoteAttIds.includes(a.id)).length;
         const queued = [...state.pendingEditNoteFiles];
-        if (!content && !title && remainingCount === 0 && !queued.length && !(note?.messageBundle || []).length) {
+        const nextBundles = [...state.editingNoteBundles];
+        if (!content && !title && remainingCount === 0 && !queued.length && !nextBundles.length) {
           toast('Note cannot be completely empty.');
           return;
         }
         state.uploadingNote = true;
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
         const removedIds = [...state.removedEditNoteAttIds];
         const nextTags = [...state.editingNoteTags];
-        renderPrivatePane();
         try {
-          const { error } = await sb
-            .from('private_notes')
-            .update({ title, content, tags: nextTags, updated_at: new Date().toISOString() })
-            .eq('id', id);
+          const frozenBundles = nextBundles.length ? await freezeBundlesAttachments(nextBundles) : [];
+          const updatePayload = { title, content, tags: nextTags, updated_at: new Date().toISOString() };
+          if (frozenBundles.length || (note?.messageBundles || []).length) {
+            updatePayload.message_bundle = frozenBundles;
+          }
+          const { error } = await sb.from('private_notes').update(updatePayload).eq('id', id);
           if (error) throw error;
 
           if (removedIds.length && note) {
@@ -3137,6 +3371,7 @@
 
           state.editingNoteId = null;
           state.editingNoteTags = [];
+          state.editingNoteBundles = [];
           state.pendingEditNoteFiles = [];
           state.removedEditNoteAttIds = [];
           await loadPrivateNotes(state.activeProject.id);
@@ -3388,7 +3623,7 @@
       const isOwn = msg.author.id === state.user.id;
       const stageIds = isSelected && state.selectedMessageIds.length > 1 ? [...state.selectedMessageIds] : [msg.id];
       const stageLabel =
-        stageIds.length > 1 ? `Add ${stageIds.length} selected to Private Note` : 'Add to Private Note';
+        stageIds.length > 1 ? `Link ${stageIds.length} selected to Private Note` : 'Link to Private Note';
 
       const menu = document.createElement('div');
       menu.id = 'msg-context-menu';
@@ -3399,7 +3634,7 @@
           ${icons.checkSquare} <span>${isSelected ? 'Deselect message' : 'Select message(s)'}</span>
         </button>
         <button type="button" class="msg-ctx-item primary" data-ctx-action="stage">
-          ${icons.saveLeft} <span>${esc(stageLabel)}</span>
+          ${icons.link} <span>${esc(stageLabel)}</span>
         </button>
         <div class="msg-ctx-divider"></div>
         <button type="button" class="msg-ctx-item" data-ctx-action="pin">
@@ -3695,22 +3930,12 @@
     });
 
     document.querySelectorAll('[data-save-reply-to-notes]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
+      btn.addEventListener('click', () => {
         const rep = state.activeThreadReplies.find((r) => r.id === btn.getAttribute('data-save-reply-to-notes'));
         if (!rep) return;
-        const attSummary = (rep.attachments || []).map((a) => `[Attachment: ${a.filename}]`).join('\n');
-        const content = [rep.content, attSummary].filter(Boolean).join('\n');
-        const { error } = await sb.from('private_notes').insert({
-          project_id: state.activeProject.id,
-          user_id: state.user.id,
-          title: `Thread reply from ${rep.author.name} (${rep.author.userCode})`,
-          content,
-          tags: ['idea'],
-        });
-        if (error) return toast(error.message);
-        await loadPrivateNotes(state.activeProject.id);
-        renderPrivatePane();
-        toast('Saved to your Private Quick Notes');
+        const parent = state.messages.find((m) => m.id === state.activeThreadMessageId);
+        const threadTitle = parent?.thread?.title || '';
+        stageConversationToNote([snapshotRawMessage(rep)], { threadTitle });
       });
     });
 
@@ -3828,6 +4053,13 @@
       state.pendingThreadFiles = [];
       state.editingReplyId = null;
       renderDiscussionPane();
+    });
+
+    document.getElementById('btn-link-entire-thread')?.addEventListener('click', () => {
+      const parent = state.messages.find((m) => m.id === state.activeThreadMessageId);
+      if (!parent) return;
+      const snaps = [snapshotRawMessage(parent), ...state.activeThreadReplies.map(snapshotRawMessage)];
+      stageConversationToNote(snaps, { threadTitle: parent.thread?.title || '' });
     });
 
     document.getElementById('btn-rename-thread')?.addEventListener('click', () => {
@@ -4308,7 +4540,9 @@
     state.projects = [];
     state.allNotes = [];
     state.selectedMessageIds = [];
-    state.pendingNoteBundle = [];
+    state.pendingNoteBundles = [];
+    state.editingNoteBundles = [];
+    state.noteCaptureError = '';
     state.authMode = 'login';
     state.authError = '';
     state.authNotice = '';
