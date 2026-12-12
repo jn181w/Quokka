@@ -302,6 +302,19 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   flex-shrink: 0;
 }
 
+.brand-wordmark-img {
+  width: auto;
+  max-width: 220px;
+  object-fit: contain;
+  display: block;
+}
+
+.brand-wordmark-fallback {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .auth-hero {
   max-width: 480px;
   margin: 40px 0;

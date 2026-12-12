@@ -947,20 +947,22 @@
   }
 
   const BRAND_LOGO_SRC = '/Quokka/quokka-logo.svg';
+  const BRAND_WORDMARK_SRC = '/Quokka/quokka-wordmark.svg';
 
-  function renderBrandMark(size = 32) {
+  function renderBrandMark(height = 32) {
     return `
       <div class="brand-mark">
-        <span class="brand-logo-wrap" style="width:${size}px;height:${size}px;">
-          <img
-            src="${BRAND_LOGO_SRC}"
-            alt="Quokka logo"
-            class="brand-logo-img"
-            onerror="if(!this.dataset.triedRel){this.dataset.triedRel='1';this.src='./quokka-logo.svg';}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';}"
-          />
-          <span class="brand-icon" style="display:none;width:${size}px;height:${size}px;">${icons.book}</span>
+        <img
+          src="${BRAND_WORDMARK_SRC}"
+          alt="Quokka"
+          class="brand-wordmark-img"
+          style="height:${height}px;"
+          onerror="if(!this.dataset.triedRel){this.dataset.triedRel='1';this.src='./quokka-wordmark.svg';}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';}"
+        />
+        <span class="brand-wordmark-fallback" style="display:none;">
+          <span class="brand-icon" style="width:${height}px;height:${height}px;">${icons.book}</span>
+          <span>Quokka</span>
         </span>
-        <span>Quokka</span>
       </div>
     `;
   }
