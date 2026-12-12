@@ -2288,6 +2288,30 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   font-weight: 600;
 }
 
+.msg-ctx-item.danger {
+  color: var(--accent-danger);
+}
+
+.msg-ctx-item.danger:hover {
+  background: var(--accent-danger-soft);
+}
+
+.hover-action-btn.danger:hover {
+  background: var(--accent-danger-soft);
+  color: var(--accent-danger);
+}
+
+.digest-msg-deleted {
+  margin-top: 3px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--bg-canvas);
+  border: 1px dashed var(--border-strong);
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-style: italic;
+}
+
 .msg-ctx-item.primary:hover {
   background: var(--accent-primary-soft);
 }

@@ -570,6 +570,11 @@ create policy "messages_update_member" on public.messages
   using (public.is_project_member(project_id))
   with check (public.is_project_member(project_id));
 
+drop policy if exists "messages_delete_own" on public.messages;
+create policy "messages_delete_own" on public.messages
+  for delete to authenticated
+  using (author_id = auth.uid() and public.is_project_member(project_id));
+
 -- THREAD REPLIES: shared among all project members
 drop policy if exists "replies_select_member" on public.thread_replies;
 create policy "replies_select_member" on public.thread_replies
@@ -585,6 +590,89 @@ create policy "replies_update_own" on public.thread_replies
   for update to authenticated
   using (author_id = auth.uid() and public.is_project_member(project_id))
   with check (author_id = auth.uid() and public.is_project_member(project_id));
+
+drop policy if exists "replies_delete_own" on public.thread_replies;
+create policy "replies_delete_own" on public.thread_replies
+  for delete to authenticated
+  using (author_id = auth.uid() and public.is_project_member(project_id));
+
+-- Automatically redact deleted messages/replies inside any user's saved private note snapshots
+create or replace function public.redact_deleted_message_in_notes()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.private_notes
+  set message_bundle = (
+    case
+      when jsonb_typeof(message_bundle) = 'array'
+        and jsonb_array_length(message_bundle) > 0
+        and (message_bundle->0 ? 'messages') then
+        (
+          select coalesce(jsonb_agg(
+            jsonb_set(
+              conv,
+              '{messages}',
+              (
+                select coalesce(jsonb_agg(
+                  case
+                    when m->>'id' = old.id::text then
+                      jsonb_build_object(
+                        'id', m->'id',
+                        'deleted', true,
+                        'content', '',
+                        'createdAt', m->'createdAt',
+                        'author', m->'author',
+                        'attachments', '[]'::jsonb
+                      )
+                    else m
+                  end
+                  order by mo
+                ), '[]'::jsonb)
+                from jsonb_array_elements(conv->'messages') with ordinality as mt(m, mo)
+              )
+            )
+            order by co
+          ), '[]'::jsonb)
+          from jsonb_array_elements(message_bundle) with ordinality as ct(conv, co)
+        )
+      else
+        (
+          select coalesce(jsonb_agg(
+            case
+              when m->>'id' = old.id::text then
+                jsonb_build_object(
+                  'id', m->'id',
+                  'deleted', true,
+                  'content', '',
+                  'createdAt', m->'createdAt',
+                  'author', m->'author',
+                  'attachments', '[]'::jsonb
+                )
+              else m
+            end
+            order by mo
+          ), '[]'::jsonb)
+          from jsonb_array_elements(message_bundle) with ordinality as mt(m, mo)
+        )
+    end
+  )
+  where message_bundle::text like '%' || old.id::text || '%';
+  return old;
+end;
+$$;
+
+drop trigger if exists trg_redact_deleted_message on public.messages;
+create trigger trg_redact_deleted_message
+  after delete on public.messages
+  for each row execute function public.redact_deleted_message_in_notes();
+
+drop trigger if exists trg_redact_deleted_reply on public.thread_replies;
+create trigger trg_redact_deleted_reply
+  after delete on public.thread_replies
+  for each row execute function public.redact_deleted_message_in_notes();
 
 -- MESSAGE REACTIONS: members can view all and toggle their own
 drop policy if exists "reactions_select_member" on public.message_reactions;

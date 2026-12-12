@@ -718,15 +718,34 @@
 
   function subscribeProjectRealtime(projectId) {
     unsubscribeRealtime();
-    const scheduleRefresh = () => {
+    let pendingNotesRefresh = false;
+    const scheduleRefresh = (alsoRefreshNotes = false) => {
+      if (alsoRefreshNotes) pendingNotesRefresh = true;
       clearTimeout(state.refreshTimer);
       state.refreshTimer = setTimeout(async () => {
         if (!state.activeProject || state.activeProject.id !== projectId) return;
+        const doNotes = pendingNotesRefresh;
+        pendingNotesRefresh = false;
         try {
-          await Promise.all([loadProjectDetails(projectId), loadDiscussion(projectId)]);
+          const tasks = [loadProjectDetails(projectId), loadDiscussion(projectId)];
+          if (doNotes) tasks.push(loadPrivateNotes(projectId));
+          await Promise.all(tasks);
+          if (state.activeThreadMessageId && !state.messages.some((m) => m.id === state.activeThreadMessageId)) {
+            state.activeThreadMessageId = null;
+            state.activeThreadReplies = [];
+          }
           renderWorkspaceHeader();
           if (!state.editingMessageId && !state.editingReplyId && !state.selectedMessageIds.length) {
             renderDiscussionPane();
+          }
+          if (doNotes && !state.editingNoteId) {
+            const prevTitle = document.getElementById('quick-note-title-input')?.value || '';
+            const prevBody = document.getElementById('quick-note-input')?.value || '';
+            renderPrivatePane();
+            const tEl = document.getElementById('quick-note-title-input');
+            const bEl = document.getElementById('quick-note-input');
+            if (tEl) tEl.value = prevTitle;
+            if (bEl) bEl.value = prevBody;
           }
         } catch {}
       }, 220);
@@ -735,11 +754,13 @@
     const filter = `project_id=eq.${projectId}`;
     state.realtimeChannel = sb
       .channel(`project:${projectId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'thread_replies', filter }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions', filter }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'attachments', filter }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'project_members', filter }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter }, () => scheduleRefresh(false))
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, () => scheduleRefresh(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'thread_replies', filter }, () => scheduleRefresh(false))
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'thread_replies' }, () => scheduleRefresh(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions', filter }, () => scheduleRefresh(false))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attachments', filter }, () => scheduleRefresh(false))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'project_members', filter }, () => scheduleRefresh(false))
       .subscribe();
   }
 
@@ -1592,6 +1613,7 @@
     if (!bundle || !bundle.length) return;
     const rawAtts = [];
     for (const m of bundle) {
+      if (m.deleted) continue;
       for (const a of m.attachments || []) {
         if (a.storagePath) {
           rawAtts.push({
@@ -1647,8 +1669,11 @@
                   ${m.author?.userCode ? `<span class="message-author-id">${esc(m.author.userCode)}</span>` : ''}
                   <span class="message-time" title="${esc(formatFullDate(m.createdAt))}">${esc(formatFullDate(m.createdAt) || timeAgo(m.createdAt))}</span>
                 </div>
-                ${m.content ? renderMessageBodyHtml(m.content, m.editedAt, { compact: true }) : ''}
-                ${renderBundleAtts(m.attachments)}
+                ${
+                  m.deleted
+                    ? `<div class="digest-msg-deleted">Message has been deleted</div>`
+                    : `${m.content ? renderMessageBodyHtml(m.content, m.editedAt, { compact: true }) : ''}${renderBundleAtts(m.attachments)}`
+                }
               </div>
             </div>
           `
@@ -1670,19 +1695,23 @@
     });
   }
 
-  function openConversationByRef(noteId, convId, scope) {
+  async function openConversationByRef(noteId, convId, scope) {
     let conv = null;
     let projectLabel = state.activeProject?.title || '';
     if (scope === 'pending') {
       conv = state.pendingNoteBundles.find((b) => b.id === convId);
     } else if (scope === 'edit') {
       conv = state.editingNoteBundles.find((b) => b.id === convId);
-    } else if (scope === 'all-notes') {
-      const note = state.allNotes.find((n) => n.id === noteId);
-      projectLabel = note?.projectLabel || '';
-      conv = (note?.messageBundles || []).find((b) => b.id === convId);
-    } else {
-      const note = state.notes.find((n) => n.id === noteId);
+    } else if (noteId) {
+      const list = scope === 'all-notes' ? state.allNotes : state.notes;
+      const note = list.find((n) => n.id === noteId);
+      if (scope === 'all-notes') projectLabel = note?.projectLabel || '';
+      try {
+        const { data } = await sb.from('private_notes').select('message_bundle').eq('id', noteId).maybeSingle();
+        if (data && note) {
+          note.messageBundles = normalizeNoteBundles(data.message_bundle);
+        }
+      } catch {}
       conv = (note?.messageBundles || []).find((b) => b.id === convId);
     }
     if (conv && conv.messages?.length) {
@@ -2412,18 +2441,10 @@
     });
 
     document.querySelectorAll('[data-all-delete-note]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
+      btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-all-delete-note');
         const note = state.allNotes.find((n) => n.id === id);
-        const { error } = await sb.from('private_notes').delete().eq('id', id);
-        if (error) return toast(error.message);
-        const paths = collectPrivatePathsFromNote(note);
-        if (paths.length) {
-          sb.storage.from('project-attachments').remove(paths).catch(() => {});
-        }
-        state.allNotes = state.allNotes.filter((n) => n.id !== id);
-        render();
-        toast('Note deleted');
+        if (note) openDeleteNoteConfirmModal(note, { scope: 'all-notes' });
       });
     });
   }
@@ -3097,6 +3118,9 @@
               isOwn
                 ? `<button type="button" class="hover-action-btn" data-edit-msg="${esc(m.id)}" title="Edit your message" aria-label="Edit message">
                     ${icons.edit} <span>Edit</span>
+                  </button>
+                  <button type="button" class="hover-action-btn danger" data-delete-msg="${esc(m.id)}" title="Delete your message" aria-label="Delete message">
+                    ${icons.trash}
                   </button>`
                 : ''
             }
@@ -3194,6 +3218,9 @@
                         isOwnReply
                           ? `<button type="button" class="hover-action-btn" data-edit-reply="${esc(r.id)}" title="Edit your reply">
                               ${icons.edit} <span>Edit</span>
+                            </button>
+                            <button type="button" class="hover-action-btn danger" data-delete-reply="${esc(r.id)}" title="Delete your reply" aria-label="Delete reply">
+                              ${icons.trash}
                             </button>`
                           : ''
                       }
@@ -3888,18 +3915,10 @@
     });
 
     pane.querySelectorAll('[data-delete-note]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
+      btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-delete-note');
         const note = state.notes.find((n) => n.id === id);
-        const { error } = await sb.from('private_notes').delete().eq('id', id);
-        if (error) return toast(error.message);
-        const paths = collectPrivatePathsFromNote(note);
-        if (paths.length) {
-          sb.storage.from('project-attachments').remove(paths).catch(() => {});
-        }
-        state.notes = state.notes.filter((n) => n.id !== id);
-        renderPrivatePane();
-        toast('Note deleted');
+        if (note) openDeleteNoteConfirmModal(note, { scope: 'workspace' });
       });
     });
 
@@ -4242,6 +4261,9 @@
           isOwn
             ? `<button type="button" class="msg-ctx-item" data-ctx-action="edit">
                 ${icons.edit} <span>Edit message</span>
+              </button>
+              <button type="button" class="msg-ctx-item danger" data-ctx-action="delete">
+                ${icons.trash} <span>Delete message</span>
               </button>`
             : ''
         }
@@ -4287,6 +4309,10 @@
           ta.focus();
           ta.setSelectionRange(ta.value.length, ta.value.length);
         }
+      });
+      menu.querySelector('[data-ctx-action="delete"]')?.addEventListener('click', () => {
+        closeContextMenu();
+        openDeleteMessageConfirmModal(msg, { isReply: false });
       });
     };
 
@@ -4440,6 +4466,14 @@
       });
     });
 
+    document.querySelectorAll('[data-delete-msg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const msgId = btn.getAttribute('data-delete-msg');
+        const msg = state.messages.find((m) => m.id === msgId);
+        if (msg) openDeleteMessageConfirmModal(msg, { isReply: false });
+      });
+    });
+
     document.querySelectorAll('[data-cancel-edit-msg]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.editingMessageId = null;
@@ -4502,6 +4536,14 @@
           ta.focus();
           ta.setSelectionRange(ta.value.length, ta.value.length);
         }
+      });
+    });
+
+    document.querySelectorAll('[data-delete-reply]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const replyId = btn.getAttribute('data-delete-reply');
+        const rep = state.activeThreadReplies.find((r) => r.id === replyId);
+        if (rep) openDeleteMessageConfirmModal(rep, { isReply: true });
       });
     });
 
@@ -5103,6 +5145,154 @@
       });
     };
     renderBody();
+  }
+
+  function openDeleteNoteConfirmModal(note, { scope = 'workspace' } = {}) {
+    if (!note) return;
+    const previewTitle = note.title || (note.content ? note.content.slice(0, 60) : 'Untitled private note');
+    showModal(`
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="Delete private note">
+        <div class="modal-header">
+          <h3>Delete Private Note</h3>
+          <button type="button" class="btn btn-icon" data-close-modal>${icons.close}</button>
+        </div>
+        <div class="modal-body">
+          <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);">
+            Permanently delete this private note and any private attachments inside it? This cannot be undone.
+          </p>
+          <div style="padding:10px 12px;border-radius:8px;background:var(--bg-canvas);font-size:13px;color:var(--ink-primary);font-weight:500;">
+            ${esc(previewTitle)}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+          <button type="button" id="btn-confirm-delete-note" class="btn btn-danger">Delete Note</button>
+        </div>
+      </div>
+    `);
+
+    document.getElementById('btn-confirm-delete-note')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-confirm-delete-note');
+      if (btn) { btn.disabled = true; btn.textContent = 'Deleting…'; }
+      const { error } = await sb.from('private_notes').delete().eq('id', note.id).eq('user_id', state.user.id);
+      if (error) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Delete Note'; }
+        return toast(error.message || 'Could not delete note');
+      }
+      const paths = collectPrivatePathsFromNote(note);
+      if (paths.length) {
+        sb.storage.from('project-attachments').remove(paths).catch(() => {});
+      }
+      closeModal();
+      if (scope === 'all-notes') {
+        if (state.editingAllNoteId === note.id) state.editingAllNoteId = null;
+        state.allNotes = state.allNotes.filter((n) => n.id !== note.id);
+        loadProjects().catch(() => {});
+        render();
+      } else {
+        if (state.editingNoteId === note.id) {
+          state.editingNoteId = null;
+          state.editingNoteTags = [];
+          state.editingNoteBundles = [];
+          state.pendingEditNoteFiles = [];
+          state.removedEditNoteAttIds = [];
+        }
+        state.notes = state.notes.filter((n) => n.id !== note.id);
+        renderPrivatePane();
+      }
+      toast('Private note deleted');
+    });
+  }
+
+  function openDeleteMessageConfirmModal(item, { isReply = false } = {}) {
+    if (!item) return;
+    const plain = getMessagePlainText(item.content).trim();
+    const preview = plain
+      ? plain.length > 140
+        ? `${plain.slice(0, 140)}…`
+        : plain
+      : item.attachments?.length
+        ? `[Attachment: ${item.attachments[0].filename}]`
+        : '(message)';
+    const replyCount = !isReply && item.thread ? item.thread.replyCount || 0 : 0;
+
+    showModal(`
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="Delete ${isReply ? 'reply' : 'message'}">
+        <div class="modal-header">
+          <h3>Delete ${isReply ? 'Thread Reply' : 'Message'}</h3>
+          <button type="button" class="btn btn-icon" data-close-modal>${icons.close}</button>
+        </div>
+        <div class="modal-body">
+          <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">
+            Permanently delete this ${isReply ? 'reply' : 'message'}? If anyone saved it in their Private Notes, it will appear there as <em>“Message has been deleted”</em>.
+            ${replyCount > 0 ? `<br/><strong style="color:var(--accent-danger);">Note:</strong> This will also delete its ${replyCount} thread ${replyCount === 1 ? 'reply' : 'replies'}.` : ''}
+          </p>
+          <div style="padding:10px 12px;border-radius:8px;background:var(--bg-canvas);font-size:13px;color:var(--ink-secondary);">
+            ${esc(preview)}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+          <button type="button" id="btn-confirm-delete-msg" class="btn btn-danger">Delete ${isReply ? 'Reply' : 'Message'}</button>
+        </div>
+      </div>
+    `);
+
+    document.getElementById('btn-confirm-delete-msg')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-confirm-delete-msg');
+      if (btn) { btn.disabled = true; btn.textContent = 'Deleting…'; }
+      const table = isReply ? 'thread_replies' : 'messages';
+      const { data: deletedRows, error } = await sb
+        .from(table)
+        .delete()
+        .eq('id', item.id)
+        .eq('author_id', state.user.id)
+        .select('id');
+      if (error) {
+        if (btn) { btn.disabled = false; btn.textContent = `Delete ${isReply ? 'Reply' : 'Message'}`; }
+        return toast(error.message || 'Could not delete message');
+      }
+      if (!deletedRows || deletedRows.length === 0) {
+        if (btn) { btn.disabled = false; btn.textContent = `Delete ${isReply ? 'Reply' : 'Message'}`; }
+        return toast('Delete permission missing in Supabase — please run the Delete Messages SQL migration first.');
+      }
+
+      const deletedIds = new Set([item.id]);
+      if (!isReply && item.replies?.length) {
+        item.replies.forEach((r) => deletedIds.add(r.id));
+      }
+
+      const redactLocalBundles = (bundles) =>
+        (bundles || []).map((b) => ({
+          ...b,
+          messages: (b.messages || []).map((m) =>
+            deletedIds.has(m.id) ? { ...m, deleted: true, content: '', attachments: [] } : m
+          ),
+        }));
+      state.pendingNoteBundles = redactLocalBundles(state.pendingNoteBundles);
+      state.editingNoteBundles = redactLocalBundles(state.editingNoteBundles);
+      state.selectedMessageIds = state.selectedMessageIds.filter((id) => !deletedIds.has(id));
+      if (!isReply && state.activeThreadMessageId === item.id) {
+        state.activeThreadMessageId = null;
+        state.activeThreadReplies = [];
+      }
+      if (state.editingMessageId === item.id) state.editingMessageId = null;
+      if (state.editingReplyId === item.id) state.editingReplyId = null;
+
+      closeModal();
+      await Promise.all([loadDiscussion(state.activeProject.id), loadPrivateNotes(state.activeProject.id)]);
+      renderDiscussionPane();
+      if (!state.editingNoteId) {
+        const prevTitle = document.getElementById('quick-note-title-input')?.value || '';
+        const prevBody = document.getElementById('quick-note-input')?.value || '';
+        renderPrivatePane();
+        const tEl = document.getElementById('quick-note-title-input');
+        const bEl = document.getElementById('quick-note-input');
+        if (tEl) tEl.value = prevTitle;
+        if (bEl) bEl.value = prevBody;
+      }
+      toast(isReply ? 'Reply deleted' : 'Message deleted');
+    });
   }
 
   function openStartThreadModal(msg, isRename = false) {
