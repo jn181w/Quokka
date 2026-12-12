@@ -1040,7 +1040,7 @@
   function renderAuthView() {
     return `
       <div class="auth-shell">
-        <section class="auth-editorial">
+        <section class="auth-editorial auth-editorial-signin">
           <div aria-hidden="true"></div>
           <div class="auth-hero">
             <div class="auth-hero-wordmark-wrap">

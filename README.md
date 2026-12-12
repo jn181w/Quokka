@@ -1,6 +1,8 @@
-# Quokka (v15) — Academic Thought Workspace
+# Quokka — Collaborative Research Workspace
 
-**Quokka** is an invite-only, project-centric academic workspace that combines a **Google Docs-style project library**, **Apple Quick Notes (`随手记`)**, and **Discord/Slack-style threaded discussions** — running 100% statically on **GitHub Pages** with a private **Supabase** backend (Postgres + Auth + Storage + Realtime).
+> **Quokka is to collaborative research what Google Docs is to collaborative writing.**
+>
+> Google Docs assumes the object of collaboration is a document. Quokka assumes the object of collaboration is a **research project** — uniting each researcher's private scratchpad (`随手记`) and the team's focused project discussions, threads, math, and files inside a single project-first workspace, hosted 100% statically on **GitHub Pages** with a private **Supabase** backend.
 
 ---
 
