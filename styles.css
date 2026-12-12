@@ -307,6 +307,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   max-width: 220px;
   object-fit: contain;
   display: block;
+  background: transparent;
+  mix-blend-mode: multiply;
 }
 
 .brand-wordmark-fallback {
@@ -322,6 +324,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 
 .auth-hero-wordmark-wrap {
   margin-bottom: 24px;
+  background: transparent;
 }
 
 .auth-hero-wordmark {
@@ -330,6 +333,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   height: auto;
   display: block;
   object-fit: contain;
+  background: transparent;
+  mix-blend-mode: multiply;
 }
 
 .auth-hero h1 {
