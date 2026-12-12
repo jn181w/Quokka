@@ -2725,6 +2725,19 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   word-break: break-word;
 }
 
+.shared-note-attachments {
+  margin-top: 8px;
+}
+
+.shared-note-attachments .att-pdf-card {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: #E7D697;
+}
+
+.shared-note-attachments .att-img-thumb {
+  border-color: #E7D697;
+}
+
 .shared-note-footer {
   display: flex;
   align-items: center;

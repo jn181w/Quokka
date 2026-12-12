@@ -273,14 +273,14 @@
     return String(raw ?? '');
   }
 
-  function renderMessageBodyHtml(raw, editedAt, { compact = false } = {}) {
-    if (!raw) return '';
+  function renderMessageBodyHtml(raw, editedAt, { compact = false, attachmentsHtml = '' } = {}) {
     const shared = parseSharedNoteMessage(raw);
     if (shared) {
       return `
         <div class="shared-note-card">
           ${shared.title ? `<div class="shared-note-title">${renderTextWithLatex(shared.title)}</div>` : ''}
           ${shared.content ? `<div class="shared-note-body">${renderTextWithLatex(shared.content)}</div>` : ''}
+          ${attachmentsHtml ? `<div class="shared-note-attachments">${attachmentsHtml}</div>` : ''}
           <div class="shared-note-footer">
             <span>${editedAt ? renderEditedTagHtml(editedAt) : ''}</span>
             <span class="shared-note-badge">notes</span>
@@ -288,7 +288,10 @@
         </div>
       `;
     }
-    return `<div class="message-text"${compact ? ' style="font-size:13.5px;"' : ''}>${renderTextWithLatex(raw)}${renderEditedTagHtml(editedAt)}</div>`;
+    const textHtml = raw
+      ? `<div class="message-text"${compact ? ' style="font-size:13.5px;"' : ''}>${renderTextWithLatex(raw)}${renderEditedTagHtml(editedAt)}</div>`
+      : '';
+    return `${textHtml}${attachmentsHtml || ''}`;
   }
 
   function initials(name) {
@@ -1672,7 +1675,10 @@
                 ${
                   m.deleted
                     ? `<div class="digest-msg-deleted">Message has been deleted</div>`
-                    : `${m.content ? renderMessageBodyHtml(m.content, m.editedAt, { compact: true }) : ''}${renderBundleAtts(m.attachments)}`
+                    : renderMessageBodyHtml(m.content, m.editedAt, {
+                        compact: true,
+                        attachmentsHtml: renderBundleAtts(m.attachments),
+                      })
                 }
               </div>
             </div>
@@ -3059,12 +3065,12 @@
                 </div>
               </div>
             </div>
+            ${renderAttachmentsHtml(m.attachments)}
           `
-              : m.content
-                ? renderMessageBodyHtml(m.content, m.editedAt)
-                : ''
+              : renderMessageBodyHtml(m.content, m.editedAt, {
+                  attachmentsHtml: renderAttachmentsHtml(m.attachments),
+                })
           }
-          ${renderAttachmentsHtml(m.attachments)}
 
           ${
             m.reactions && m.reactions.length
@@ -3165,8 +3171,10 @@
                 ${parent.pinned ? `<span class="msg-pinned-pill">${icons.pin} Pinned</span>` : ''}
                 ${!parent.content && parent.editedAt ? renderEditedTagHtml(parent.editedAt) : ''}
               </div>
-              ${parent.content ? renderMessageBodyHtml(parent.content, parent.editedAt, { compact: true }) : ''}
-              ${renderAttachmentsHtml(parent.attachments)}
+              ${renderMessageBodyHtml(parent.content, parent.editedAt, {
+                compact: true,
+                attachmentsHtml: renderAttachmentsHtml(parent.attachments),
+              })}
             </div>
           </div>
         </div>
@@ -3325,8 +3333,10 @@
                       <button type="button" class="btn btn-ghost btn-sm" data-pin-msg="${esc(m.id)}" title="Unpin message">Unpin</button>
                     </div>
                   </div>
-                  ${m.content ? renderMessageBodyHtml(m.content, m.editedAt, { compact: true }) : ''}
-                  ${renderAttachmentsHtml(m.attachments)}
+                  ${renderMessageBodyHtml(m.content, m.editedAt, {
+                    compact: true,
+                    attachmentsHtml: renderAttachmentsHtml(m.attachments),
+                  })}
                   ${
                     m.thread
                       ? `<button type="button" class="btn btn-ghost btn-sm" data-open-thread="${esc(m.id)}" style="align-self:flex-start;color:var(--accent-thread);padding:3px 6px;">
