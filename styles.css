@@ -320,6 +320,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   margin: 40px 0;
 }
 
+.auth-hero-wordmark-wrap {
+  margin-bottom: 24px;
+}
+
+.auth-hero-wordmark {
+  width: 100%;
+  max-width: 460px;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
 .auth-hero h1 {
   font-family: var(--font-serif);
   font-size: 40px;

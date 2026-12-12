@@ -1041,8 +1041,20 @@
     return `
       <div class="auth-shell">
         <section class="auth-editorial">
-          ${renderBrandMark(36)}
+          <div aria-hidden="true"></div>
           <div class="auth-hero">
+            <div class="auth-hero-wordmark-wrap">
+              <img
+                src="${BRAND_WORDMARK_SRC}"
+                alt="Quokka"
+                class="auth-hero-wordmark"
+                onerror="if(!this.dataset.triedRel){this.dataset.triedRel='1';this.src='./quokka-wordmark.svg';}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';}"
+              />
+              <span class="brand-mark brand-wordmark-fallback" style="display:none;font-size:36px;">
+                <span class="brand-icon" style="width:44px;height:44px;">${icons.book}</span>
+                <span>Quokka</span>
+              </span>
+            </div>
             <h1>Where private research notes meet focused lab discussions.</h1>
           </div>
           <div style="font-size:12px;color:var(--ink-muted);">Invite-only academic workspace</div>
