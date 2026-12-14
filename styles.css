@@ -2240,6 +2240,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   color: var(--accent-pin);
 }
 
+.all-note-project-pill.general {
+  background: #EEF1F4;
+  color: #3D4D5C;
+}
+
+.all-note-project-pill.general.clickable:hover {
+  background: #E2E7EC;
+}
+
 .all-note-status-tag {
   font-family: var(--font-mono);
   font-size: 10.5px;

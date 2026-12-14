@@ -5,6 +5,7 @@
   const ALLOWED_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf']);
   const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
   const LOCAL_CFG_KEY = 'quokka_supabase_local_cfg_v1';
+  const GENERAL_NOTE_KEY = '__general__';
 
   let sb = null;
   const signedUrlCache = new Map(); // storage_path -> { url, expiresAt }
@@ -25,7 +26,7 @@
     allNotesPinnedOnly: false,
     allNotesSearch: '',
     editingAllNoteId: null,
-    allNoteTargetProjectId: '',
+    allNoteTargetProjectId: GENERAL_NOTE_KEY,
     allNoteComposerTags: [],
     allNotePendingFiles: [],
     allNoteCaptureError: '',
@@ -844,16 +845,19 @@
       }
 
       const activeById = new Map(state.projects.map((p) => [p.id, p]));
-      if (!state.allNoteTargetProjectId || !activeById.has(state.allNoteTargetProjectId)) {
-        const firstActive = state.projects.find((p) => !p.archived) || state.projects[0];
-        state.allNoteTargetProjectId = firstActive ? firstActive.id : '';
+      if (
+        !state.allNoteTargetProjectId ||
+        (state.allNoteTargetProjectId !== GENERAL_NOTE_KEY && !activeById.has(state.allNoteTargetProjectId))
+      ) {
+        state.allNoteTargetProjectId = GENERAL_NOTE_KEY;
       }
 
       state.allNotes = (notesRes.data || []).map((n) => {
         const activeProj = n.project_id ? activeById.get(n.project_id) : null;
-        const projectStatus = activeProj ? 'active' : n.project_id ? 'left' : 'deleted';
-        const projectLabel = activeProj?.title || n.project_title || (projectStatus === 'deleted' ? 'Deleted project' : 'Left project');
-        const projectKey = activeProj ? `proj:${activeProj.id}` : `ret:${projectStatus}:${projectLabel.toLowerCase()}`;
+        const isGeneral = !n.project_id && (n.project_title || '').trim().toLowerCase() === 'general';
+        const projectStatus = activeProj ? 'active' : isGeneral ? 'general' : n.project_id ? 'left' : 'deleted';
+        const projectLabel = activeProj?.title || (isGeneral ? 'General' : n.project_title || (projectStatus === 'deleted' ? 'Deleted project' : 'Left project'));
+        const projectKey = activeProj ? `proj:${activeProj.id}` : isGeneral ? 'general' : `ret:${projectStatus}:${projectLabel.toLowerCase()}`;
         return {
           id: n.id,
           projectId: n.project_id || null,
@@ -1481,7 +1485,7 @@
     const q = state.allNotesSearch.trim().toLowerCase();
     return state.allNotes.filter((n) => {
       if (state.allNotesPinnedOnly && !n.pinned) return false;
-      if (state.allNotesProjectFilter === 'retained' && n.projectStatus === 'active') return false;
+      if (state.allNotesProjectFilter === 'retained' && n.projectStatus !== 'left' && n.projectStatus !== 'deleted') return false;
       if (
         state.allNotesProjectFilter !== 'all' &&
         state.allNotesProjectFilter !== 'retained' &&
@@ -1899,9 +1903,13 @@
               ? `<button type="button" class="all-note-project-pill clickable" data-open-note-project="${esc(n.projectId)}" title="Open project ${esc(n.projectLabel)}">
                   ${icons.book} <span>${esc(n.projectLabel)}</span> →
                 </button>`
-              : `<span class="all-note-project-pill retained" title="Retained note from ${esc(n.projectLabel)}">
-                  ${icons.book} <span>${esc(n.projectLabel)}</span>
-                </span>`
+              : n.projectStatus === 'general'
+                ? `<button type="button" class="all-note-project-pill general clickable" data-filter-general-notes title="Filter by General notes">
+                    <span>General</span>
+                  </button>`
+                : `<span class="all-note-project-pill retained" title="Retained note from ${esc(n.projectLabel)}">
+                    ${icons.book} <span>${esc(n.projectLabel)}</span>
+                  </span>`
           }
           ${statusLabel ? `<span class="all-note-status-tag">${esc(statusLabel)}</span>` : ''}
         </div>
@@ -1945,24 +1953,19 @@
     const archivedProjects = (state.projects || []).filter((p) => p.archived);
     const allMemberProjects = [...activeProjects, ...archivedProjects];
 
-    if (allMemberProjects.length === 0) {
-      return `
-        <section class="all-notes-composer" aria-label="Create a private note">
-          <div class="all-notes-composer-empty">
-            <span>Create a project first so your private notes can be organized by project.</span>
-            <button type="button" id="btn-all-notes-new-project" class="btn btn-primary btn-sm">
-              ${icons.plus} <span>Start a New Project</span>
-            </button>
-          </div>
-        </section>
-      `;
-    }
+    const isValidTarget =
+      state.allNoteTargetProjectId === GENERAL_NOTE_KEY ||
+      allMemberProjects.some((p) => p.id === state.allNoteTargetProjectId);
+    const selectedTarget = isValidTarget ? state.allNoteTargetProjectId : GENERAL_NOTE_KEY;
+    const isGeneralSelected = selectedTarget === GENERAL_NOTE_KEY;
 
-    const selectedProjId = allMemberProjects.some((p) => p.id === state.allNoteTargetProjectId)
-      ? state.allNoteTargetProjectId
-      : allMemberProjects[0].id;
-    const projectTags = state.allNoteTagsByProject[selectedProjId] || QUICK_TAGS;
-    const composerPalette = getUniqueTags([...projectTags, ...state.allNoteComposerTags]);
+    const generalUsedTags = state.allNotes
+      .filter((n) => n.projectStatus === 'general')
+      .flatMap((n) => n.tags || []);
+    const baseTags = isGeneralSelected
+      ? getUniqueTags([...QUICK_TAGS, ...generalUsedTags])
+      : state.allNoteTagsByProject[selectedTarget] || QUICK_TAGS;
+    const composerPalette = getUniqueTags([...baseTags, ...state.allNoteComposerTags]);
 
     return `
       <section id="all-notes-composer-box" class="all-notes-composer" data-drop-hint="Drop image or PDF to attach to this Private Note" aria-label="Create a private note">
@@ -1972,21 +1975,28 @@
             <span class="privacy-pill">${icons.lock} Only visible to you</span>
           </div>
           <label class="all-notes-composer-project-pick" for="all-note-target-project">
-            <span>Project</span>
-            <select id="all-note-target-project" class="select" aria-label="Select project for this note">
-              ${activeProjects
-                .map(
-                  (p) =>
-                    `<option value="${esc(p.id)}" ${p.id === selectedProjId ? 'selected' : ''}>${esc(p.title)}</option>`
-                )
-                .join('')}
+            <span>Label / Project</span>
+            <select id="all-note-target-project" class="select" aria-label="Select General or a project for this note">
+              <option value="${GENERAL_NOTE_KEY}" ${isGeneralSelected ? 'selected' : ''}>General (No project)</option>
+              ${
+                activeProjects.length
+                  ? `<optgroup label="Projects">
+                      ${activeProjects
+                        .map(
+                          (p) =>
+                            `<option value="${esc(p.id)}" ${p.id === selectedTarget ? 'selected' : ''}>${esc(p.title)}</option>`
+                        )
+                        .join('')}
+                    </optgroup>`
+                  : ''
+              }
               ${
                 archivedProjects.length
                   ? `<optgroup label="Archived Projects">
                       ${archivedProjects
                         .map(
                           (p) =>
-                            `<option value="${esc(p.id)}" ${p.id === selectedProjId ? 'selected' : ''}>${esc(p.title)} (Archived)</option>`
+                            `<option value="${esc(p.id)}" ${p.id === selectedTarget ? 'selected' : ''}>${esc(p.title)} (Archived)</option>`
                         )
                         .join('')}
                     </optgroup>`
@@ -1998,7 +2008,7 @@
 
         <div class="all-notes-composer-body">
           <input id="all-note-title-input" class="quick-note-title-input" placeholder="Note title (optional)…" />
-          <textarea id="all-note-body-input" placeholder="Write a private note ($LaTeX$ supported), paste a screenshot, or drag &amp; drop images/PDFs… (⌘/Ctrl + Enter)"></textarea>
+          <textarea id="all-note-body-input" placeholder="Jot random thoughts or project notes ($LaTeX$ supported), paste a screenshot, or drag &amp; drop images/PDFs… (⌘/Ctrl + Enter)"></textarea>
           ${
             state.allNoteCaptureError
               ? `<div class="quick-capture-error">
@@ -2016,7 +2026,7 @@
                     `<button type="button" class="tag-toggle ${state.allNoteComposerTags.includes(t) ? 'active' : ''}" data-all-composer-tag="${esc(t)}">#${esc(t)}</button>`
                 )
                 .join('')}
-              <span class="custom-tag-inline" title="Add a custom #tag to the selected project">
+              <span class="custom-tag-inline" title="Add a custom #tag">
                 <span class="custom-tag-hash">#</span>
                 <input id="all-note-custom-tag-input" class="custom-tag-input" placeholder="add tag" maxlength="28" />
                 <button type="button" id="btn-add-all-note-custom-tag" class="custom-tag-add-btn" title="Add #tag">+</button>
@@ -2037,7 +2047,7 @@
 
   function renderAllNotesView() {
     const filtered = getFilteredAllNotes();
-    const retainedCount = state.allNotes.filter((n) => n.projectStatus !== 'active').length;
+    const retainedCount = state.allNotes.filter((n) => n.projectStatus === 'left' || n.projectStatus === 'deleted').length;
     const allTags = getUniqueTags(state.allNotes.flatMap((n) => n.tags || []));
 
     const projectBuckets = new Map();
@@ -2052,9 +2062,11 @@
       }
       projectBuckets.get(n.projectKey).count += 1;
     }
+    const statusOrder = { general: 0, active: 1, left: 2, deleted: 3 };
     const bucketList = Array.from(projectBuckets.values()).sort((a, b) => {
-      if (a.status === 'active' && b.status !== 'active') return -1;
-      if (a.status !== 'active' && b.status === 'active') return 1;
+      const oa = statusOrder[a.status] ?? 9;
+      const ob = statusOrder[b.status] ?? 9;
+      if (oa !== ob) return oa - ob;
       return a.label.localeCompare(b.label);
     });
 
@@ -2066,7 +2078,7 @@
           <div>
             <h1>All Private Notes <span style="font-weight:400;color:var(--ink-muted);">· 随手记</span></h1>
             <p class="library-subtitle">
-              All of your private notes labelled by project — jot new notes directly into any project, or browse notes retained from projects you left or deleted.
+              Jot random thoughts under <strong>General</strong> or add notes directly to any project — including notes retained from projects you left or deleted.
             </p>
           </div>
           <div class="library-actions">
@@ -2080,8 +2092,8 @@
 
         <div class="all-notes-controls">
           <div class="all-notes-filters-left">
-            <select id="all-notes-project-select" class="select all-notes-project-select" aria-label="Filter notes by project">
-              <option value="all" ${state.allNotesProjectFilter === 'all' ? 'selected' : ''}>All Projects (${state.allNotes.length} notes)</option>
+            <select id="all-notes-project-select" class="select all-notes-project-select" aria-label="Filter notes by project or General">
+              <option value="all" ${state.allNotesProjectFilter === 'all' ? 'selected' : ''}>All Notes (${state.allNotes.length})</option>
               ${
                 retainedCount > 0
                   ? `<option value="retained" ${state.allNotesProjectFilter === 'retained' ? 'selected' : ''}>Retained from Left / Deleted Projects (${retainedCount})</option>`
@@ -2227,15 +2239,24 @@
     const addCustomAllNoteTag = async () => {
       const input = document.getElementById('all-note-custom-tag-input');
       const cleaned = normalizeNoteTag(input?.value || '');
-      const projectId = document.getElementById('all-note-target-project')?.value || state.allNoteTargetProjectId;
-      if (!cleaned || !projectId) return;
-      const projTags = state.allNoteTagsByProject[projectId] || [...QUICK_TAGS];
+      const targetVal = document.getElementById('all-note-target-project')?.value || state.allNoteTargetProjectId || GENERAL_NOTE_KEY;
+      if (!cleaned) return;
+      const isGeneral = targetVal === GENERAL_NOTE_KEY;
+      if (isGeneral) {
+        if (!state.allNoteComposerTags.some((t) => t.toLowerCase() === cleaned.toLowerCase())) {
+          state.allNoteComposerTags = [...state.allNoteComposerTags, cleaned];
+        }
+        preserveAllNoteComposerRender();
+        toast(`Selected #${cleaned}`);
+        return;
+      }
+      const projTags = state.allNoteTagsByProject[targetVal] || [...QUICK_TAGS];
       const existing = projTags.find((t) => t.toLowerCase() === cleaned.toLowerCase());
       const finalTag = existing || cleaned;
       if (!existing) {
         const nextTags = [...projTags, finalTag];
-        await saveProjectNoteTags(projectId, nextTags);
-        state.allNoteTagsByProject = { ...state.allNoteTagsByProject, [projectId]: nextTags };
+        await saveProjectNoteTags(targetVal, nextTags);
+        state.allNoteTagsByProject = { ...state.allNoteTagsByProject, [targetVal]: nextTags };
       }
       if (!state.allNoteComposerTags.some((t) => t.toLowerCase() === finalTag.toLowerCase())) {
         state.allNoteComposerTags = [...state.allNoteComposerTags, finalTag];
@@ -2254,11 +2275,8 @@
 
     const createAllNote = async () => {
       if (state.uploadingNote) return;
-      const projectId = document.getElementById('all-note-target-project')?.value || state.allNoteTargetProjectId;
-      if (!projectId) {
-        toast('Please select a project first.');
-        return;
-      }
+      const targetVal = document.getElementById('all-note-target-project')?.value || state.allNoteTargetProjectId || GENERAL_NOTE_KEY;
+      const isGeneral = targetVal === GENERAL_NOTE_KEY;
       const curTitleEl = document.getElementById('all-note-title-input');
       const curBodyEl = document.getElementById('all-note-body-input');
       const btn = document.getElementById('btn-create-all-note');
@@ -2273,7 +2291,7 @@
         return;
       }
 
-      state.allNoteTargetProjectId = projectId;
+      state.allNoteTargetProjectId = targetVal;
       state.uploadingNote = true;
       state.allNoteCaptureError = '';
       if (btn) {
@@ -2282,10 +2300,12 @@
       }
 
       try {
+        const proj = isGeneral ? null : state.projects.find((p) => p.id === targetVal);
         const { data: inserted, error } = await sb
           .from('private_notes')
           .insert({
-            project_id: projectId,
+            project_id: isGeneral ? null : targetVal,
+            project_title: isGeneral ? 'General' : (proj?.title || ''),
             user_id: state.user.id,
             title,
             content,
@@ -2297,7 +2317,7 @@
         if (error) throw error;
 
         if (queued.length) {
-          await uploadQueuedAttachments(queued, { noteId: inserted.id, projectId });
+          await uploadQueuedAttachments(queued, { noteId: inserted.id, projectId: isGeneral ? null : targetVal });
         }
 
         state.allNotePendingFiles = [];
@@ -2307,8 +2327,7 @@
         state.uploadingNote = false;
         render();
         document.getElementById('all-note-title-input')?.focus();
-        const proj = state.projects.find((p) => p.id === projectId);
-        toast(proj ? `Private note added to "${proj.title}"` : 'Private note saved');
+        toast(isGeneral ? 'Private note added to General' : proj ? `Private note added to "${proj.title}"` : 'Private note saved');
       } catch (err) {
         state.uploadingNote = false;
         state.allNoteCaptureError = err?.message || 'Could not save private note.';
@@ -2336,13 +2355,17 @@
 
     document.getElementById('all-notes-project-select')?.addEventListener('change', (e) => {
       state.allNotesProjectFilter = e.target.value;
-      if (e.target.value.startsWith('proj:')) {
-        const filteredProjId = e.target.value.slice(5);
-        const hasDraft =
-          (document.getElementById('all-note-title-input')?.value || '').trim() ||
-          (document.getElementById('all-note-body-input')?.value || '').trim();
-        if (!hasDraft && state.projects.some((p) => p.id === filteredProjId)) {
-          state.allNoteTargetProjectId = filteredProjId;
+      const hasDraft =
+        (document.getElementById('all-note-title-input')?.value || '').trim() ||
+        (document.getElementById('all-note-body-input')?.value || '').trim();
+      if (!hasDraft) {
+        if (e.target.value === 'general') {
+          state.allNoteTargetProjectId = GENERAL_NOTE_KEY;
+        } else if (e.target.value.startsWith('proj:')) {
+          const filteredProjId = e.target.value.slice(5);
+          if (state.projects.some((p) => p.id === filteredProjId)) {
+            state.allNoteTargetProjectId = filteredProjId;
+          }
         }
       }
       preserveAllNoteComposerRender();
@@ -2356,6 +2379,13 @@
     document.querySelectorAll('[data-all-note-tag]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.allNotesTagFilter = btn.getAttribute('data-all-note-tag');
+        preserveAllNoteComposerRender();
+      });
+    });
+
+    document.querySelectorAll('[data-filter-general-notes]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.allNotesProjectFilter = 'general';
         preserveAllNoteComposerRender();
       });
     });
@@ -4134,9 +4164,9 @@
     if (restored) { restored.value = prevText; restored.focus(); }
   }
 
-  async function uploadQueuedAttachments(queued, { messageId = null, replyId = null, noteId = null, projectId = null }) {
-    const pid = projectId || state.activeProject?.id;
-    if (!pid) throw new Error('No target project selected for attachment upload.');
+  async function uploadQueuedAttachments(queued, { messageId = null, replyId = null, noteId = null, projectId = undefined }) {
+    const pid = projectId !== undefined ? projectId : state.activeProject?.id || null;
+    if (!noteId && !pid) throw new Error('No target project selected for attachment upload.');
     for (const item of queued) {
       const f = item.file;
       const mime = item.mimeType || inferMimeType(f) || 'application/octet-stream';
@@ -4144,7 +4174,7 @@
         .replace(/[^a-zA-Z0-9._-]/g, '_')
         .slice(0, 100);
       const storagePath = noteId
-        ? `${pid}/private/${state.user.id}/${crypto.randomUUID()}_${safeName}`
+        ? `${pid || 'general'}/private/${state.user.id}/${crypto.randomUUID()}_${safeName}`
         : `${pid}/${crypto.randomUUID()}_${safeName}`;
       const { error: upErr } = await sb.storage
         .from('project-attachments')
@@ -5416,7 +5446,7 @@
     state.landingView = 'projects';
     state.projects = [];
     state.allNotes = [];
-    state.allNoteTargetProjectId = '';
+    state.allNoteTargetProjectId = GENERAL_NOTE_KEY;
     state.allNoteComposerTags = [];
     state.allNotePendingFiles = [];
     state.allNoteCaptureError = '';
